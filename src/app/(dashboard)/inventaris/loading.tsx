@@ -1,6 +1,6 @@
 export default function InventarisLoading() {
   return (
-    <div className="space-y-4 animate-pulse">
+    <div className="space-y-4">
       {/* 3 Stat Cards */}
       <section className="grid gap-4 md:grid-cols-3">
         {[1, 2, 3].map((i) => (

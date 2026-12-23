@@ -1,6 +1,6 @@
 export default function PengaturanLoading() {
   return (
-    <div className="flex h-full w-full flex-col gap-4 animate-pulse p-2">
+    <div className="flex h-full w-full flex-col gap-4 p-2">
       {/* Header */}
       <div className="space-y-2">
         <div className="h-8 w-40 rounded-2xl bg-muted/60" />

@@ -142,34 +142,13 @@ export function ShiftCashierCheckModal({ role }: Readonly<{ role: Role }>) {
       const isPreview = params.get("previewShiftCheck") === "1";
 
       let shiftData: ShiftCurrentPayload | null = null;
-      let usersData: {
-        users?: SwitchableUser[];
-        currentUserImage?: string | null;
-      } | null = null;
-
       try {
-        const [shiftRes, usersRes] = await Promise.all([
-          fetch("/api/shifts/current", { cache: "no-store" }),
-          fetch("/api/auth/switchable-users", { cache: "no-store" }),
-        ]);
+        const shiftRes = await fetch("/api/shifts/current", { cache: "no-store" });
         if (shiftRes.ok) {
           shiftData = (await shiftRes.json().catch(() => null)) as ShiftCurrentPayload | null;
         }
-        if (usersRes.ok) {
-          usersData = (await usersRes.json().catch(() => null)) as {
-            users?: SwitchableUser[];
-            currentUserImage?: string | null;
-          } | null;
-        }
       } catch {
         return;
-      }
-
-      if (usersData) {
-        setSwitchableUsers(usersData.users ?? []);
-        if (usersData.currentUserImage !== undefined) {
-          setAvatarImage(usersData.currentUserImage ?? null);
-        }
       }
 
       let mode: CheckMode = "pre-open";
@@ -203,6 +182,25 @@ export function ShiftCashierCheckModal({ role }: Readonly<{ role: Role }>) {
         } catch {
           // Proceed to show modal if storage is unavailable
         }
+      }
+
+      // Only fetch switchable users when the modal is actually going to open
+      try {
+        const usersRes = await fetch("/api/auth/switchable-users", { cache: "no-store" });
+        if (usersRes.ok) {
+          const usersData = (await usersRes.json().catch(() => null)) as {
+            users?: SwitchableUser[];
+            currentUserImage?: string | null;
+          } | null;
+          if (usersData) {
+            setSwitchableUsers(usersData.users ?? []);
+            if (usersData.currentUserImage !== undefined) {
+              setAvatarImage(usersData.currentUserImage ?? null);
+            }
+          }
+        }
+      } catch {
+        // Ignore switchable users error; modal still renders active cashier info
       }
 
       setCheck({

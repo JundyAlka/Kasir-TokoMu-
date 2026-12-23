@@ -269,12 +269,6 @@ export function AccountPanel({
             size={leftCollapsed ? "lg" : "md"}
             className="ring-2 ring-primary/35 shadow-sm transition-colors group-hover:ring-primary"
           />
-          <span
-            aria-hidden="true"
-            className="absolute -bottom-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full border border-background bg-primary text-primary-foreground shadow-sm"
-          >
-            <Camera className="size-2.5" />
-          </span>
         </button>
       </div>
 

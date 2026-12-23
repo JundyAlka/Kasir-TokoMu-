@@ -156,16 +156,26 @@ export function AppShell({
     }
   }, [pathname]);
 
-  // Warm up primary dashboard routes during idle time for instant menu switching
+  // Warm up dashboard routes in two staggered waves during idle time for instant menu switching
   useEffect(() => {
-    const timer = window.setTimeout(() => {
+    const wave1 = window.setTimeout(() => {
       for (const item of visibleNavigation.slice(0, 6)) {
         if (item.href !== pathname) {
           router.prefetch(item.href);
         }
       }
-    }, 1500);
-    return () => window.clearTimeout(timer);
+    }, 1200);
+    const wave2 = window.setTimeout(() => {
+      for (const item of visibleNavigation.slice(6)) {
+        if (item.href !== pathname) {
+          router.prefetch(item.href);
+        }
+      }
+    }, 2400);
+    return () => {
+      window.clearTimeout(wave1);
+      window.clearTimeout(wave2);
+    };
     // Run once per role/initial load
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [role]);
@@ -360,7 +370,7 @@ export function AppShell({
           {leftCollapsed ? (
             <div
               title={`${displayStoreName} — ${POS_TAGLINE}`}
-              className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-orange-500 to-amber-500 text-white shadow-sm ring-1 ring-orange-400/50"
+              className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-primary text-white shadow-sm"
             >
               <Store className="size-5" />
             </div>
@@ -387,7 +397,7 @@ export function AppShell({
                 className={cn(
                   "h-8 w-8 shrink-0 rounded-xl",
                   tabletSidebarExpanded
-                    ? "border border-orange-500/35 bg-orange-500/12 text-orange-600 hover:bg-orange-500/20 dark:border-orange-400/35 dark:bg-orange-500/15 dark:text-orange-300 shadow-2xs"
+                    ? "border border-primary/30 bg-primary/10 text-primary shadow-2xs hover:bg-primary/18"
                     : ""
                 )}
                 onClick={() => setTabletSidebarExpanded((value) => !value)}
@@ -416,7 +426,7 @@ export function AppShell({
                 onClick={() => setLeftCollapsed(true)}
                 aria-label="Tutup sidebar"
                 title="Tutup sidebar"
-                className="h-8 w-8 shrink-0 rounded-xl border border-orange-500/35 bg-orange-500/12 text-orange-600 shadow-2xs hover:bg-orange-500/20 dark:border-orange-400/35 dark:bg-orange-500/15 dark:text-orange-300"
+                className="h-8 w-8 shrink-0 rounded-xl border border-primary/30 bg-primary/10 text-primary shadow-2xs hover:bg-primary/18"
               >
                 <ChevronsLeft className="size-4" />
               </Button>
@@ -426,12 +436,12 @@ export function AppShell({
           {!leftCollapsed ? (
             <div
               className={cn(
-                "sidebar-content-fade rounded-[20px] border border-orange-400/70 bg-gradient-to-br from-orange-500 via-orange-500 to-amber-500 px-3.5 py-3 text-white shadow-[0_14px_30px_-14px_rgba(234,88,12,0.75)] dark:border-orange-400/40 dark:from-orange-600 dark:via-orange-600 dark:to-amber-600",
+                "sidebar-content-fade rounded-[20px] border border-primary/85 bg-primary px-3.5 py-3 text-primary-foreground shadow-sm",
                 tabletSidebarExpanded ? "mt-2.5 block sidebar-content-visible" : "hidden 2xl:block 2xl:rounded-[22px] 2xl:px-4 2xl:py-3.5 sidebar-content-visible"
               )}
             >
               <div className="flex items-center gap-3">
-                <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white/20 text-white ring-1 ring-white/35 2xl:size-10">
+                <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white text-primary shadow-2xs 2xl:size-10">
                   <Store className="size-4 2xl:size-[18px]" />
                 </div>
                 <div className="min-w-0 flex-1">
@@ -446,7 +456,7 @@ export function AppShell({
                   </p>
                 </div>
               </div>
-              <div className="mt-2.5 border-t border-white/25 pt-2.5">
+              <div className="mt-2.5 border-t border-white/20 pt-2.5">
                 <ThemeToggle variant="brand" />
               </div>
             </div>
@@ -459,7 +469,7 @@ export function AppShell({
               onClick={() => setLeftCollapsed(false)}
               aria-label="Buka sidebar"
               title="Buka sidebar"
-              className="mt-3 hidden size-12 rounded-xl border border-orange-500/35 bg-orange-500/12 p-0 text-orange-600 hover:bg-orange-500/20 2xl:inline-flex dark:border-orange-400/35 dark:bg-orange-500/15 dark:text-orange-300"
+              className="mt-3 hidden size-12 rounded-xl border border-primary/30 bg-primary/10 p-0 text-primary hover:bg-primary/18 2xl:inline-flex"
             >
               <ChevronsRight className="size-4" />
             </Button>
@@ -670,7 +680,7 @@ export function AppShell({
       </button>
 
       {/* Mobile Bottom Navigation - only shown on screens smaller than md */}
-      <nav className="md:hidden flex-shrink-0 border-t border-border/60 bg-card/90 backdrop-blur-md">
+      <nav className="md:hidden flex-shrink-0 border-t border-border/60 bg-card">
         <div className="flex items-center justify-around px-1 py-1.5">
           {visibleNavigation.slice(0, 5).map((item) => {
             const Icon = item.icon;

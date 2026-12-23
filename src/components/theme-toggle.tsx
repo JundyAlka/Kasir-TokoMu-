@@ -27,9 +27,9 @@ const styles: Record<Variant, { container: string; active: string; inactive: str
     inactive: "text-muted-foreground hover:bg-card hover:text-foreground",
   },
   brand: {
-    container: "border-white/25 bg-black/15",
-    active: "bg-white text-orange-600 shadow-sm",
-    inactive: "text-white/85 hover:bg-white/15 hover:text-white",
+    container: "border-white/80 bg-white shadow-2xs dark:border-white/25 dark:bg-white/95",
+    active: "bg-primary text-primary-foreground shadow-xs",
+    inactive: "text-primary/70 hover:bg-primary/10 hover:text-primary",
   },
 };
 
