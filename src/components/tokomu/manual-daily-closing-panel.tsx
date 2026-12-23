@@ -95,6 +95,11 @@ export function ManualDailyClosingPanel() {
   const [closingCash, setClosingCash] = useState<number>(0);
   const [closingCoins, setClosingCoins] = useState<number>(0);
   const [closingSavings, setClosingSavings] = useState<number>(0);
+  const [savingsSummary, setSavingsSummary] = useState<{
+    periodSavings: number;
+    monthToDateSavings: number;
+    cumulativeSavings: number;
+  } | null>(null);
   const [note, setNote] = useState<string>("");
 
   const [previousClosingInfo, setPreviousClosingInfo] = useState<{
@@ -138,6 +143,7 @@ export function ManualDailyClosingPanel() {
         if (!active || !data) return;
 
         setPreviousClosingInfo(data.previousClosing ?? null);
+        setSavingsSummary(data.savingsSummary ?? null);
 
         if (data.closing) {
           // Data tanggal ini sudah ada (mode edit)
@@ -740,11 +746,16 @@ export function ManualDailyClosingPanel() {
 
                 {/* 3. Tabungan */}
                 <div className="space-y-2 rounded-xl border border-border/70 bg-card p-3.5">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <Label htmlFor="closingSavings" className="text-xs font-semibold flex items-center gap-1.5">
                       <PiggyBank className="size-3.5 text-emerald-500" />
-                      Tabungan / Disetor
+                      Tabungan Harian / Disetor
                     </Label>
+                    {savingsSummary ? (
+                      <span className="rounded-full bg-emerald-500/12 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
+                        Total: {formatCurrency(savingsSummary.cumulativeSavings)}
+                      </span>
+                    ) : null}
                   </div>
                   <Input
                     id="closingSavings"
@@ -756,7 +767,9 @@ export function ManualDailyClosingPanel() {
                     className="h-10 rounded-lg font-mono font-bold text-base text-emerald-600 dark:text-emerald-400"
                   />
                   <p className="text-[11px] text-muted-foreground leading-tight">
-                    Uang laba/setoran yang ditarik pemilik atau disetor ke bank.
+                    {savingsSummary
+                      ? `Akumulasi bulan ini: ${formatCurrency(savingsSummary.monthToDateSavings)} • Total tabungan: ${formatCurrency(savingsSummary.cumulativeSavings)}`
+                      : "Uang tabungan harian/setoran yang disisihkan atau disetor ke bank."}
                   </p>
                 </div>
               </div>

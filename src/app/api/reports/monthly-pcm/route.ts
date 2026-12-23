@@ -12,6 +12,7 @@ import {
 import { handleRouteError } from "@/lib/server/route-error";
 import { requireRoutePolicy } from "@/lib/server/route-policy";
 import { PcmMonthlyReportData } from "@/lib/server/pdf-pcm";
+import { getSavingsSummary } from "@/lib/server/savings-service";
 import { JAKARTA_TIME_ZONE } from "@/lib/server/timezone";
 
 export const runtime = "nodejs";
@@ -137,10 +138,11 @@ async function buildReportData(
   note: string,
   range: { start: string; end: string }
 ): Promise<PcmMonthlyReportData> {
-  const [profileRows, calculation, expenseCategories] = await Promise.all([
+  const [profileRows, calculation, expenseCategories, savingsSummary] = await Promise.all([
     db.select().from(storeProfiles).where(eq(storeProfiles.userId, workspaceOwnerId)).limit(1),
     calculatePayouts(workspaceOwnerId, range.start, range.end),
     getExpenseCategories(workspaceOwnerId, range.start, range.end),
+    getSavingsSummary(workspaceOwnerId, range.start, range.end),
   ]);
   const profile = profileRows[0];
   const capitalByInvestment = await getInvestmentCapital(
@@ -193,6 +195,11 @@ async function buildReportData(
       capital: capitalByInvestment.get(payout.investmentId) ?? payout.baseProfit,
     })),
     expenseCategories,
+    savings: {
+      periodSavings: savingsSummary.periodSavings,
+      cumulativeSavings: savingsSummary.cumulativeSavings,
+      savingDaysCount: savingsSummary.savingDaysCount,
+    },
   };
 }
 

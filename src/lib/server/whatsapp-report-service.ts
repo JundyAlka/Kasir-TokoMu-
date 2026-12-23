@@ -24,6 +24,7 @@ import {
   getPeriodRange,
   getTopProductsForPeriod,
 } from "@/lib/server/reporting";
+import { getSavingsSummary } from "@/lib/server/savings-service";
 import {
   getJakartaDayRange,
   getJakartaWeekRange,
@@ -662,7 +663,7 @@ export async function buildWhatsAppReportMessage(
 ) {
   const resolved = resolveRangeFromMode(mode, periodValue);
 
-  const [[profile], rollup, assetSummary, topProducts, dailyShiftRes, mtdProfit] =
+  const [[profile], rollup, assetSummary, topProducts, dailyShiftRes, mtdProfit, savingsSummary] =
     await Promise.all([
       db
         .select({
@@ -702,6 +703,7 @@ export async function buildWhatsAppReportMessage(
       mode === "harian" || mode === "mingguan"
         ? getMonthToDateProfitSummary(workspaceOwnerId, resolved.periodValue)
         : Promise.resolve(null),
+      getSavingsSummary(workspaceOwnerId, resolved.start, resolved.end),
     ]);
 
   const storeName = profile?.storeName?.trim() || "TokoMu";
@@ -816,6 +818,27 @@ export async function buildWhatsAppReportMessage(
         Number(latestClosed.closingSavings || 0);
       lines.push(`• Saldo Kas Akhir Shift: ${formatRupiah(cashEnd)}`);
     }
+  }
+
+  // Tabungan Harian Toko (setoran periode berjalan + akumulasi total tabungan)
+  lines.push("", "🏦 *Tabungan Harian Toko*");
+  if (mode === "harian") {
+    lines.push(
+      `• Nabung Hari Ini: *${formatRupiah(savingsSummary.periodSavings)}*`,
+      `• Akumulasi Bulan Ini: ${formatRupiah(savingsSummary.monthToDateSavings)}`,
+      `• Total Tabungan Keseluruhan: *${formatRupiah(savingsSummary.cumulativeSavings)}*`
+    );
+  } else if (mode === "mingguan") {
+    lines.push(
+      `• Nabung Pekan Ini: *${formatRupiah(savingsSummary.periodSavings)}*${savingsSummary.savingDaysCount > 0 ? ` (${savingsSummary.savingDaysCount} hari menabung)` : ""}`,
+      `• Akumulasi Bulan Ini: ${formatRupiah(savingsSummary.monthToDateSavings)}`,
+      `• Total Tabungan Keseluruhan: *${formatRupiah(savingsSummary.cumulativeSavings)}*`
+    );
+  } else {
+    lines.push(
+      `• Total Nabung Bulan Ini: *${formatRupiah(savingsSummary.periodSavings)}*${savingsSummary.savingDaysCount > 0 ? ` (${savingsSummary.savingDaysCount} hari menabung)` : ""}`,
+      `• Total Tabungan Keseluruhan: *${formatRupiah(savingsSummary.cumulativeSavings)}*`
+    );
   }
 
   if (topProducts.length > 0) {

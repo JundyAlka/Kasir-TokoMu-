@@ -10,6 +10,8 @@ import {
   saveBatchManualClosing,
   saveManualClosing,
 } from "@/lib/server/manual-daily-closing-service";
+import { getSavingsSummary } from "@/lib/server/savings-service";
+import { getJakartaDayRange } from "@/lib/server/timezone";
 
 export const runtime = "nodejs";
 
@@ -44,15 +46,18 @@ export async function GET(request: NextRequest) {
 
     // Mode 1: Jika meminta detail tanggal tertentu & kas awal hari kemarin
     if (date) {
-      const [current, previous] = await Promise.all([
+      const dayRange = getJakartaDayRange(date);
+      const [current, previous, savingsSummary] = await Promise.all([
         getManualClosingForDate(workspaceOwnerId, date),
         getPreviousDayClosing(workspaceOwnerId, date),
+        getSavingsSummary(workspaceOwnerId, dayRange.start, dayRange.end),
       ]);
 
       return NextResponse.json({
         reportDate: date,
         closing: current,
         previousClosing: previous,
+        savingsSummary,
       });
     }
 

@@ -51,6 +51,11 @@ type SnapshotData = {
     reserveShare?: number;
     totalInvestorPayout?: number;
   };
+  savings?: {
+    periodSavings?: number;
+    cumulativeSavings?: number;
+    savingDaysCount?: number;
+  };
   omzet?: number;
   labaKotor?: number;
   bagianPcm?: number;
@@ -116,6 +121,9 @@ function getReportMetrics(report: ReportRow) {
     pcmShare: data.financial?.pcmShare ?? data.bagianPcm ?? 0,
     reserveShare: data.financial?.reserveShare ?? data.danaCadangan ?? 0,
     investorPayout: data.financial?.totalInvestorPayout ?? data.investorPayout ?? 0,
+    periodSavings: data.savings?.periodSavings ?? 0,
+    cumulativeSavings: data.savings?.cumulativeSavings ?? 0,
+    savingDaysCount: data.savings?.savingDaysCount ?? 0,
   };
 }
 
@@ -525,6 +533,25 @@ export function MonthlyReportPreview() {
                     <div>
                       <span className="text-muted-foreground text-[11px] sm:text-xs">Bagi Hasil Investor</span>
                       <p className="font-semibold tabular-nums whitespace-nowrap mt-0.5">{formatCurrency(metrics.investorPayout)}</p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/8 p-2.5 sm:p-3 text-xs sm:text-sm">
+                    <div>
+                      <span className="text-emerald-800 dark:text-emerald-300 text-[11px] sm:text-xs font-medium">
+                        Tabungan Harian Bulan Ini {metrics.savingDaysCount > 0 ? `(${metrics.savingDaysCount} hari)` : ""}
+                      </span>
+                      <p className="font-bold text-emerald-700 dark:text-emerald-300 tabular-nums whitespace-nowrap mt-0.5">
+                        {formatCurrency(metrics.periodSavings)}
+                      </p>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground text-[11px] sm:text-xs font-medium">
+                        Total Akumulasi Tabungan
+                      </span>
+                      <p className="font-bold text-foreground tabular-nums whitespace-nowrap mt-0.5">
+                        {formatCurrency(metrics.cumulativeSavings)}
+                      </p>
                     </div>
                   </div>
 

@@ -74,6 +74,11 @@ export type PcmMonthlyReportData = {
   payouts: PcmPayoutRow[];
   expenseCategories?: PcmExpenseCategoryRow[];
   topProducts?: PcmTopProductRow[];
+  savings?: {
+    periodSavings: number;
+    cumulativeSavings: number;
+    savingDaysCount: number;
+  };
 };
 
 const styles = StyleSheet.create({
@@ -627,6 +632,26 @@ export function PcmMonthlyReportDocument({
             <Text style={styles.kpiSubtext}>Porsi PCM: {financial.profitSharePcmPct}%</Text>
           </View>
         </View>
+
+        {/* 2B. RINGKASAN TABUNGAN HARIAN TOKO */}
+        {data.savings ? (
+          <View style={styles.kpiGrid}>
+            <View style={styles.kpiCardSuccess}>
+              <Text style={styles.kpiLabelSuccess}>Tabungan Harian ({periodLabel})</Text>
+              <Text style={styles.kpiValueSuccess}>{formatCurrency(data.savings.periodSavings || 0)}</Text>
+              <Text style={styles.kpiSubtext}>
+                {data.savings.savingDaysCount > 0
+                  ? `${data.savings.savingDaysCount} hari setoran tabungan`
+                  : "Belum ada setoran tabungan bulan ini"}
+              </Text>
+            </View>
+            <View style={styles.kpiCard}>
+              <Text style={styles.kpiLabel}>Total Akumulasi Tabungan Toko</Text>
+              <Text style={styles.kpiValue}>{formatCurrency(data.savings.cumulativeSavings || 0)}</Text>
+              <Text style={styles.kpiSubtext}>Akumulasi saldo tabungan hingga akhir periode</Text>
+            </View>
+          </View>
+        ) : null}
 
         {/* 3. LAPORAN LABA RUGI KOMPREHENSIF */}
         <View style={styles.section} wrap={false}>
