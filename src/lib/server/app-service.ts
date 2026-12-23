@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { headers } from "next/headers";
 import { timingSafeEqual } from "node:crypto";
 import { and, desc, eq, inArray } from "drizzle-orm";
@@ -214,7 +215,7 @@ function resolveTestBearer(headerList: Headers): SessionHint {
   };
 }
 
-export async function getRequestUser() {
+export const getRequestUser = cache(async function getRequestUser() {
   await ensureAppReady();
 
   const headerList = await headers();
@@ -245,7 +246,7 @@ export async function getRequestUser() {
     workspaceOwnerId: role.workspaceOwnerId,
     session,
   };
-}
+});
 
 function mapSettings(profile: typeof storeProfiles.$inferSelect): Settings {
   return {

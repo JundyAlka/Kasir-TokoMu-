@@ -421,48 +421,48 @@ const CartItemRow = memo(function CartItemRow({
   }, [line.product.id, line.product.name, line.product.stock, line.quantity, onUpdateQuantity]);
 
   return (
-    <div className="group/item relative rounded-[18px] border border-border border-l-4 border-l-primary bg-card py-2.5 pr-2.5 pl-3.5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:border-l-primary hover:shadow-md dark:bg-muted/90 dark:hover:bg-muted shrink-0">
+    <div className="group/item relative shrink-0 rounded-xl border border-border/85 border-l-4 border-l-primary bg-card py-1.5 pr-2 pl-2.5 shadow-xs transition-transform duration-150 hover:-translate-y-0.5 hover:border-primary/40 hover:border-l-primary dark:bg-muted/85 dark:hover:bg-muted">
       <div className="flex items-start justify-between gap-2">
-        <p className="font-semibold text-foreground text-sm tracking-tight transition-colors group-hover/item:text-primary leading-snug">
+        <p className="font-semibold text-foreground text-xs sm:text-[13px] tracking-tight transition-colors group-hover/item:text-primary leading-snug line-clamp-1">
           {line.product.name}
         </p>
         <button
           type="button"
           onClick={handleRemove}
-          className="rounded-full p-1 text-muted-foreground transition hover:bg-destructive/10 hover:text-destructive shrink-0 -mt-0.5 -mr-0.5"
+          className="rounded-full p-0.5 text-muted-foreground transition hover:bg-destructive/10 hover:text-destructive shrink-0 -mt-0.5 -mr-0.5 cursor-pointer"
           aria-label={`Hapus ${line.product.name}`}
         >
           <X className="size-3.5" />
         </button>
       </div>
 
-      <div className="mt-2 flex items-center justify-between gap-2">
-        <p className="text-xs text-muted-foreground">
+      <div className="mt-1 flex items-center justify-between gap-2">
+        <p className="text-[11px] text-muted-foreground tabular-nums">
           {formatCurrency(line.product.sellPrice)} <span className="opacity-75">x {line.quantity}</span>
         </p>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           <div className="inline-flex items-center gap-0.5 rounded-full bg-muted/80 p-0.5 border border-border/40 dark:bg-muted/40">
             <Button
               type="button"
               size="icon-sm"
               variant="ghost"
-              className="rounded-full size-6 hover:bg-background/80"
+              className="rounded-full size-5 hover:bg-background/80"
               onClick={handleDecrease}
             >
-              <Minus className="size-3" />
+              <Minus className="size-2.5" />
             </Button>
-            <span className="min-w-5 text-center text-xs font-semibold text-foreground">{line.quantity}</span>
+            <span className="min-w-4 text-center text-[11px] font-semibold text-foreground tabular-nums">{line.quantity}</span>
             <Button
               type="button"
               size="icon-sm"
               variant="ghost"
-              className="rounded-full size-6 hover:bg-background/80"
+              className="rounded-full size-5 hover:bg-background/80"
               onClick={handleIncrease}
             >
-              <Plus className="size-3" />
+              <Plus className="size-2.5" />
             </Button>
           </div>
-          <p className="font-bold text-primary text-sm tracking-tight tabular-nums min-w-[72px] text-right">
+          <p className="font-bold text-primary text-xs sm:text-[13px] tracking-tight tabular-nums min-w-[66px] text-right">
             {formatCurrency(line.lineTotal)}
           </p>
         </div>
@@ -1769,9 +1769,12 @@ export function KasirView() {
             !shouldStackCheckout && "sticky top-0"
           )}
         >
-          <CardHeader className="shrink-0 px-4 sm:px-5 pt-3.5 sm:pt-4 pb-2.5 sm:pb-3 border-b border-border/45">
-            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
-              <CardTitle className="font-heading text-xl sm:text-2xl leading-tight">
+          <CardHeader className={cn(
+            "shrink-0 px-3.5 sm:px-4 border-b border-border/45 transition-all duration-200",
+            cartLines.length > 0 ? "py-2.5" : "pt-3.5 sm:pt-4 pb-2.5 sm:pb-3"
+          )}>
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+              <CardTitle className="font-heading text-lg sm:text-xl leading-tight">
                 Keranjang aktif
               </CardTitle>
               <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
@@ -1788,9 +1791,9 @@ export function KasirView() {
                         : `Tutup Buku (sisa ${shiftRemainingCalc.remainingMinutes} menit)`
                     }
                     className={cn(
-                      "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold transition-all shadow-sm cursor-pointer whitespace-nowrap",
+                      "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold transition-colors shadow-xs cursor-pointer whitespace-nowrap",
                       shiftRemainingCalc.isOverdue
-                        ? "bg-red-500/15 text-red-700 dark:text-red-400 border border-red-500/35 animate-pulse hover:bg-red-500/25"
+                        ? "bg-red-500/15 text-red-700 dark:text-red-400 border border-red-500/35 hover:bg-red-500/25"
                         : "bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/35 hover:bg-amber-500/25"
                     )}
                   >
@@ -1807,9 +1810,11 @@ export function KasirView() {
                 </Badge>
               </div>
             </div>
-            <CardDescription className="text-xs sm:text-sm mt-0.5 truncate">
-              Semua item yang sudah ditap akan muncul di sini.
-            </CardDescription>
+            {cartLines.length === 0 ? (
+              <CardDescription className="text-xs sm:text-sm mt-0.5 truncate">
+                Semua item yang sudah ditap akan muncul di sini.
+              </CardDescription>
+            ) : null}
           </CardHeader>
 
           <CardContent className="relative flex-1 flex flex-col p-0 min-h-0 overflow-hidden">
@@ -1894,16 +1899,20 @@ export function KasirView() {
                 </div>
               </div>
             )}
-            {/* Scrollable middle: cart items + payment options */}
-            <div className="flex-1 overflow-y-auto custom-scrollbar flex flex-col gap-3 px-4 sm:px-5 py-3 min-h-0">
+            {/* Scrollable middle: cart items + payment details */}
+            <div className="flex-1 overflow-y-auto custom-scrollbar flex flex-col gap-2.5 px-3.5 sm:px-4 py-2.5 min-h-0">
             <div
               className={cn(
-                "rounded-[20px] border border-border/75 bg-background/30 p-2.5 sm:p-3 shadow-inner dark:bg-black/15 transition-all flex-1 min-h-[120px] flex flex-col overflow-y-auto custom-scrollbar",
-                cartLines.length === 0 ? "justify-center items-center text-center border-dashed" : "justify-start"
+                "rounded-[18px] border border-border/75 bg-background/30 p-2 shadow-inner dark:bg-black/15 transition-[height,min-height] duration-200 flex flex-col overflow-y-auto custom-scrollbar",
+                cartLines.length === 0
+                  ? "flex-1 min-h-[160px] justify-center items-center text-center border-dashed"
+                  : cartLines.length > 4
+                    ? "h-[420px] shrink-0 justify-start"
+                    : "h-[284px] shrink-0 justify-start"
               )}
             >
               {cartLines.length > 0 ? (
-                <div className="space-y-2">
+                <div className="space-y-1.5">
                   {cartLines.map((line) => (
                     <CartItemRow
                       key={line.product.id}
@@ -1924,43 +1933,23 @@ export function KasirView() {
               )}
             </div>
 
-            <div className="space-y-2 sm:space-y-2.5 lg:space-y-3 shrink-0">
-              <p className="text-xs sm:text-sm font-medium text-muted-foreground">Metode pembayaran</p>
-              <div className="grid gap-1.5 sm:gap-2 sm:grid-cols-3">
-                {settings.enabledPayments.map((method) => (
-                  <Button
-                    key={method}
-                    type="button"
-                    variant={paymentMethod === method ? "default" : "outline"}
-                    className={cn(
-                      "h-10 sm:h-11 lg:h-12 rounded-xl lg:rounded-2xl text-xs sm:text-sm font-semibold",
-                      paymentMethod === method && "shadow-[0_20px_40px_-22px_rgba(186,92,35,0.75)]"
-                    )}
-                    onClick={() => {
-                      setPaymentMethod(method);
-                      if (method === "Transfer" && typeof window !== "undefined" && window.localStorage.getItem("hideTransferPopup") !== "true") {
-                        setPaymentInfoOpen(true);
-                      }
-                    }}
-                  >
-                    {method === "Tunai" ? <BanknoteArrowDown className="size-3.5 sm:size-4" /> : <CreditCard className="size-3.5 sm:size-4" />}
-                    {paymentLabels[method]}
-                  </Button>
-                ))}
+            {showQrisPreview ? (
+              <div className="shrink-0 [&>div]:mt-0">
+                <QrisPaymentPreview items={cartLines} total={cartTotal} settings={settings} />
               </div>
-            </div>
+            ) : null}
 
             {needsPaymentInfo ? (
-              <div className="rounded-[22px] border border-border/70 bg-card/55 p-3.5 lg:p-4 shrink-0">
-                <div className="flex flex-col gap-2.5 lg:gap-3">
-                  <div className="flex items-center gap-2 text-xs sm:text-sm font-medium">
-                    <CreditCard className="size-4 text-primary" />
+              <div className="rounded-[18px] border border-border/70 bg-card/55 p-3 shrink-0">
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center gap-2 text-xs font-medium">
+                    <CreditCard className="size-3.5 text-primary" />
                     Transfer Bank / e-Wallet
                   </div>
-                  <div className="space-y-2">
+                  <div className="space-y-1.5">
                     {settings.bankTransferInfo ? (
                       settings.bankTransferInfo.split("\n").filter(Boolean).map((info, idx) => (
-                        <div key={idx} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-card/70 px-3 py-2 border border-border/50 text-xs">
+                        <div key={idx} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-card/70 px-2.5 py-1.5 border border-border/50 text-xs">
                           <span className="font-medium">{info.split(":")[0]?.trim() || "Bank"}</span>
                           <span className="font-mono text-muted-foreground">{info.split(":")[1]?.trim() || info}</span>
                         </div>
@@ -1974,16 +1963,16 @@ export function KasirView() {
             ) : null}
 
             {isCashPayment ? (
-              <div className="space-y-2 sm:space-y-2.5 lg:space-y-3 rounded-2xl lg:rounded-[22px] border border-border/70 bg-card/55 p-3 sm:p-3.5 lg:p-4 shrink-0">
-                <div className="flex items-center justify-between gap-3">
-                  <label htmlFor="paid-amount" className="text-xs sm:text-sm font-medium text-muted-foreground">
+              <div className="space-y-1.5 rounded-[18px] border border-border/70 bg-card/55 p-2.5 shrink-0">
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="paid-amount" className="text-xs font-medium text-muted-foreground">
                     Uang dibayarkan
                   </label>
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="h-7 sm:h-8 rounded-xl px-2.5 sm:px-3 text-xs sm:text-sm font-semibold"
+                    className="h-6 rounded-lg px-2 text-xs font-semibold text-primary hover:bg-primary/10"
                     disabled={cartTotal <= 0}
                     onClick={() =>
                       setPaidAmountInput(
@@ -2009,49 +1998,98 @@ export function KasirView() {
                     setPaidAmountInput(new Intl.NumberFormat("id-ID").format(num));
                   }}
                   placeholder="Masukkan nominal diterima"
-                  className="h-10 sm:h-11 lg:h-12 rounded-xl lg:rounded-2xl border-border/80 bg-card text-base lg:text-lg font-semibold tabular-nums"
+                  className="h-9 rounded-xl border-border/80 bg-card text-sm font-semibold tabular-nums"
                 />
-                <div className="grid gap-1.5 sm:gap-2 sm:grid-cols-2">
-                  <div className="rounded-xl lg:rounded-2xl bg-muted/40 px-3 py-1.5 sm:py-2">
-                    <p className="text-xs text-muted-foreground">Diterima</p>
-                    <p className="mt-0.5 lg:mt-1 font-semibold tabular-nums text-xs sm:text-sm">
+                <div className="grid grid-cols-2 gap-1.5">
+                  <div className="flex items-center justify-between gap-1 rounded-xl bg-muted/40 px-2.5 py-1.5">
+                    <span className="text-[11px] text-muted-foreground">Diterima</span>
+                    <span className="font-semibold tabular-nums text-xs truncate">
                       {paidAmountInput ? formatCurrency(paidAmount) : "-"}
-                    </p>
+                    </span>
                   </div>
                   <div
                     className={cn(
-                      "rounded-xl lg:rounded-2xl px-3 py-1.5 sm:py-2",
+                      "flex items-center justify-between gap-1 rounded-xl px-2.5 py-1.5",
                       cashShortfall > 0
                         ? "bg-destructive/10 text-destructive"
                         : "bg-accent/15 text-accent-foreground"
                     )}
                   >
-                    <p className="text-xs opacity-75">
-                      {cashShortfall > 0 ? "Kurang" : "Kembalian"}
-                    </p>
-                    <p className="mt-0.5 lg:mt-1 font-semibold tabular-nums text-xs sm:text-sm">
+                    <span className="text-[11px] opacity-80">
+                      {cashShortfall > 0 ? "Kurang" : "Kembali"}
+                    </span>
+                    <span className="font-semibold tabular-nums text-xs truncate">
                       {formatCurrency(cashShortfall > 0 ? cashShortfall : changeAmount)}
-                    </p>
+                    </span>
                   </div>
                 </div>
               </div>
             ) : null}
             </div>
 
-            {/* Fixed bottom: total + checkout - always visible */}
-            <div className="shrink-0 border-t border-border/45 px-4 sm:px-5 py-3">
-              <div className="rounded-[20px] border border-border bg-card p-3 sm:p-3.5 text-card-foreground shadow-[inset_0_2px_4px_rgba(0,0,0,0.02)] dark:bg-muted/30">
-              <div className="flex items-center justify-between text-xs sm:text-sm text-muted-foreground">
-                <span className="font-medium">Total tagihan</span>
-                <Badge variant="outline" className="rounded-full bg-background px-2.5 py-0.5 font-semibold text-xs border-border/60">
-                  {totalItems} pcs
-                </Badge>
+            {/* Fixed bottom: total + payment icon switcher + checkout - always visible */}
+            <div className="shrink-0 border-t border-border/45 px-3.5 sm:px-4 py-2.5">
+              <div className="rounded-[18px] border border-border bg-card p-2.5 sm:p-3 text-card-foreground shadow-[inset_0_2px_4px_rgba(0,0,0,0.02)] dark:bg-muted/30">
+              <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="font-medium">Total tagihan</span>
+                  <Badge variant="outline" className="rounded-full bg-background px-2 py-0 font-semibold text-[10px] border-border/60">
+                    {totalItems} pcs
+                  </Badge>
+                </div>
+                <span className="text-[11px] font-semibold text-muted-foreground shrink-0">
+                  {paymentLabels[paymentMethod]}
+                </span>
               </div>
-              <p className="mt-1 font-heading text-xl sm:text-2xl font-bold tracking-tight text-primary tabular-nums">
-                {formatCurrency(cartTotal)}
-              </p>
+
+              <div className="mt-1.5 flex items-center justify-between gap-2">
+                <p className="font-heading text-xl sm:text-2xl font-bold tracking-tight text-primary tabular-nums leading-none truncate">
+                  {formatCurrency(cartTotal)}
+                </p>
+
+                {/* Compact icon-only payment method switcher */}
+                <div
+                  role="radiogroup"
+                  aria-label="Metode pembayaran"
+                  className="inline-flex items-center gap-0.5 rounded-full border border-border/70 bg-muted/55 p-0.5 shrink-0"
+                >
+                  {settings.enabledPayments.map((method) => {
+                    const isActive = paymentMethod === method;
+                    return (
+                      <button
+                        key={method}
+                        type="button"
+                        role="radio"
+                        aria-checked={isActive}
+                        aria-label={`Metode pembayaran ${paymentLabels[method]}`}
+                        title={paymentLabels[method]}
+                        onClick={() => {
+                          setPaymentMethod(method);
+                          if (method === "Transfer" && typeof window !== "undefined" && window.localStorage.getItem("hideTransferPopup") !== "true") {
+                            setPaymentInfoOpen(true);
+                          }
+                        }}
+                        className={cn(
+                          "flex size-7 items-center justify-center rounded-full transition-colors cursor-pointer",
+                          isActive
+                            ? "bg-primary text-primary-foreground shadow-xs"
+                            : "text-muted-foreground hover:bg-background/80 hover:text-foreground"
+                        )}
+                      >
+                        {method === "Tunai" ? (
+                          <BanknoteArrowDown className="size-3.5" />
+                        ) : method === "QRIS" ? (
+                          <QrCode className="size-3.5" />
+                        ) : (
+                          <CreditCard className="size-3.5" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
               {hasOpenShift === false ? (
-                <div className="mt-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200">
+                <div className="mt-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-900 dark:text-amber-200">
                   <p className="font-semibold">Shift belum dibuka</p>
                   <p className="mt-0.5 text-xs text-muted-foreground dark:text-amber-300">
                     Buka shift di menu Harian & Shift sebelum mulai transaksi kasir.
@@ -2065,12 +2103,11 @@ export function KasirView() {
                   </Link>
                 </div>
               ) : null}
-              {hasOpenShift === null ? <p className="mt-2 text-xs text-muted-foreground">Memeriksa status shift...</p> : null}
-              {showQrisPreview ? <QrisPaymentPreview items={cartLines} total={cartTotal} settings={settings} /> : null}
+              {hasOpenShift === null ? <p className="mt-1.5 text-xs text-muted-foreground">Memeriksa status shift...</p> : null}
               <Button
                 type="button"
                 size="lg"
-                className="mt-2 sm:mt-3 h-10 sm:h-11 lg:h-12 w-full rounded-xl lg:rounded-2xl bg-primary text-primary-foreground hover:bg-primary/90 font-semibold text-sm sm:text-base shadow-md disabled:opacity-60 disabled:cursor-not-allowed"
+                className="mt-2.5 h-10 sm:h-11 w-full rounded-xl lg:rounded-2xl bg-primary text-primary-foreground hover:bg-primary/90 font-semibold text-sm sm:text-base shadow-md disabled:opacity-60 disabled:cursor-not-allowed"
                 disabled={!canCheckout || isSubmitting}
                 onClick={() => void handleCheckout()}
               >

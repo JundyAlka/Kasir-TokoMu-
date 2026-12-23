@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { headers } from "next/headers";
 import { and, count, eq } from "drizzle-orm";
 import { db, pool } from "@/db/client";
@@ -280,7 +281,7 @@ export async function deactivateWorkspaceUser(userId: string, workspaceOwnerId: 
   };
 }
 
-export async function getCurrentRoleContext(): Promise<RoleContext> {
+export const getCurrentRoleContext = cache(async function getCurrentRoleContext(): Promise<RoleContext> {
   const session = await auth.api.getSession({
     headers: await headers(),
   });
@@ -300,7 +301,7 @@ export async function getCurrentRoleContext(): Promise<RoleContext> {
     role: role?.role ?? "pimpinan",
     workspaceOwnerId: role?.workspaceOwnerId ?? session.user.id,
   };
-}
+});
 
 export async function requireRole(allowed: Role[]) {
   const context = await getCurrentRoleContext();

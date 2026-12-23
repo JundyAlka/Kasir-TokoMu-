@@ -80,7 +80,10 @@ export function AppShell({
   const router = useRouter();
   const searchParams = useSearchParams();
   const visibleNavigation = navigation.filter((item) => item.roles.includes(role));
-  const exactActiveHref = visibleNavigation.find((item) => pathname === item.href)?.href;
+  const [optimisticHref, setOptimisticHref] = useState<string | null>(null);
+  const effectivePathname = optimisticHref ?? pathname;
+  const exactActiveHref = visibleNavigation.find((item) => effectivePathname === item.href)?.href;
+  const isNavigating = optimisticHref !== null && optimisticHref !== pathname;
   const [aiOpen, setAiOpen] = useState(false);
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [tabletSidebarExpanded, setTabletSidebarExpanded] = useState(false);
@@ -106,10 +109,22 @@ export function AppShell({
   }, [pathname, role, router, searchParams]);
 
   useEffect(() => {
+    setOptimisticHref(null);
     if (mainRef.current) {
       mainRef.current.scrollTop = 0;
     }
   }, [pathname]);
+
+  useEffect(() => {
+    if (!tabletSidebarExpanded) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setTabletSidebarExpanded(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [tabletSidebarExpanded]);
 
   useEffect(() => {
     let mounted = true;
@@ -249,14 +264,36 @@ export function AppShell({
   }
 
   return (
-    <div suppressHydrationWarning className={cn("flex flex-col h-full w-full overflow-hidden bg-background", isResizing && "select-none cursor-col-resize")}>
+    <div suppressHydrationWarning className={cn("relative flex flex-col h-full w-full overflow-hidden bg-background", isResizing && "select-none cursor-col-resize")}>
+      {/* Instant non-blocking route transition bar */}
+      {isNavigating ? (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-x-0 top-0 z-50 h-0.5 bg-primary/85 transition-opacity duration-150"
+        />
+      ) : null}
+
+      {/* Zero-reflow backdrop when tablet sidebar overlay is open */}
+      {tabletSidebarExpanded ? (
+        <div
+          aria-hidden="true"
+          onClick={() => setTabletSidebarExpanded(false)}
+          className="fixed inset-0 z-30 bg-black/20 max-md:hidden 2xl:hidden"
+        />
+      ) : null}
+
       <div className="flex flex-1 min-h-0 w-full max-w-none gap-2 p-2 sm:gap-2.5 sm:p-2.5 lg:gap-3 lg:p-3">
+        {/* Static 60px rail spacer on tablet when sidebar is expanded as overlay so <main> NEVER reflows */}
+        {tabletSidebarExpanded ? (
+          <div aria-hidden="true" className="hidden md:block 2xl:hidden w-[60px] shrink-0" />
+        ) : null}
+
         <aside
           className={cn(
-            "glass-panel sidebar-transition flex max-md:hidden h-full shrink-0 flex-col overflow-hidden rounded-[26px] border border-border/60 shadow-[0_32px_80px_-50px_rgba(68,39,20,0.65)]",
+            "glass-panel flex max-md:hidden shrink-0 flex-col overflow-hidden rounded-[26px] border border-border/60 shadow-[0_32px_80px_-50px_rgba(68,39,20,0.65)]",
             tabletSidebarExpanded
-              ? "w-[260px] items-stretch p-3"
-              : "w-[60px] items-center px-1.5 py-2.5",
+              ? "fixed inset-y-2 left-2 z-40 w-[260px] items-stretch p-3 shadow-2xl 2xl:static 2xl:inset-auto 2xl:z-auto 2xl:h-full"
+              : "h-full w-[60px] items-center px-1.5 py-2.5",
             leftCollapsed
               ? "2xl:w-[88px] 2xl:items-center 2xl:px-5 2xl:py-4"
               : "2xl:items-stretch 2xl:p-5 2xl:[width:var(--sidebar-width)]",
@@ -345,8 +382,8 @@ export function AppShell({
             {visibleNavigation.map((item) => {
               const Icon = item.icon;
               const isActive = exactActiveHref
-                ? pathname === item.href
-                : pathname.startsWith(`${item.href}/`);
+                ? effectivePathname === item.href
+                : effectivePathname.startsWith(`${item.href}/`);
 
               const href = item.href === "/laporan-pcm" && pendingPcmPeriod
                 ? `${item.href}?period=${encodeURIComponent(pendingPcmPeriod)}`
@@ -356,9 +393,20 @@ export function AppShell({
                 <Link
                   key={item.href}
                   href={href}
+                  prefetch={true}
+                  onMouseEnter={() => router.prefetch(href)}
+                  onTouchStart={() => router.prefetch(href)}
+                  onClick={() => {
+                    if (pathname !== item.href) {
+                      setOptimisticHref(item.href);
+                    }
+                    if (tabletSidebarExpanded) {
+                      setTabletSidebarExpanded(false);
+                    }
+                  }}
                   title={item.label}
                   className={cn(
-                    "relative flex items-center gap-2.5 rounded-xl text-xs font-medium transition-colors sm:text-sm 2xl:rounded-2xl",
+                    "relative flex items-center gap-2.5 rounded-xl text-xs font-medium transition-colors duration-100 sm:text-sm 2xl:rounded-2xl",
                     leftCollapsed
                       ? "size-12 justify-center"
                       : tabletSidebarExpanded
@@ -380,7 +428,7 @@ export function AppShell({
                     <>
                       {/* Expanded Pill Badge */}
                       <span className={cn(
-                        "relative ml-auto hidden shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-extrabold leading-none tracking-tight text-amber-900 shadow-sm transition-all dark:bg-amber-300/25 dark:text-amber-100 dark:border-amber-200/45 border border-amber-500/45 animate-pulse",
+                        "relative ml-auto hidden shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-extrabold leading-none tracking-tight text-amber-900 shadow-sm dark:bg-amber-300/25 dark:text-amber-100 dark:border-amber-200/45 border border-amber-500/45",
                         !leftCollapsed && (tabletSidebarExpanded ? "flex" : "2xl:flex"),
                         isActive && "!border-[#f0ae67] !bg-[#fff7ea] !text-[#9a4c1d] shadow-md dark:!border-[#ffbd7b]/80 dark:!bg-[#3c2419] dark:!text-[#ffbd7b]"
                       )}>
@@ -390,7 +438,7 @@ export function AppShell({
                       {/* Collapsed Dot Badge */}
                       <span
                         className={cn(
-                          "absolute top-1 right-1 flex size-2.5 shrink-0 transition-all z-10 animate-pulse",
+                          "absolute top-1 right-1 flex size-2.5 shrink-0 z-10",
                           !leftCollapsed && (tabletSidebarExpanded ? "hidden" : "2xl:hidden")
                         )}
                         title="Ada transaksi baru, perlu perbarui snapshot laporan"
@@ -410,7 +458,7 @@ export function AppShell({
                     <>
                       {/* Expanded Pill Badge */}
                       <span className={cn(
-                        "relative ml-auto hidden shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-extrabold leading-none tracking-tight text-amber-900 shadow-sm transition-all dark:bg-amber-300/25 dark:text-amber-100 dark:border-amber-200/45 border border-amber-500/45 animate-pulse",
+                        "relative ml-auto hidden shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-extrabold leading-none tracking-tight text-amber-900 shadow-sm dark:bg-amber-300/25 dark:text-amber-100 dark:border-amber-200/45 border border-amber-500/45",
                         !leftCollapsed && (tabletSidebarExpanded ? "flex" : "2xl:flex"),
                         isActive && "!border-[#f0ae67] !bg-[#fff7ea] !text-[#9a4c1d] shadow-md dark:!border-[#ffbd7b]/80 dark:!bg-[#3c2419] dark:!text-[#ffbd7b]"
                       )}>
@@ -420,7 +468,7 @@ export function AppShell({
                       {/* Collapsed Dot Badge */}
                       <span
                         className={cn(
-                          "absolute top-1 right-1 flex size-2.5 shrink-0 transition-all z-10 animate-pulse",
+                          "absolute top-1 right-1 flex size-2.5 shrink-0 z-10",
                           !leftCollapsed && (tabletSidebarExpanded ? "hidden" : "2xl:hidden")
                         )}
                         title="Laporan PCM perlu diperbarui"
@@ -532,12 +580,19 @@ export function AppShell({
           {visibleNavigation.slice(0, 5).map((item) => {
             const Icon = item.icon;
             const isActive = exactActiveHref
-              ? pathname === item.href
-              : pathname.startsWith(`${item.href}/`);
+              ? effectivePathname === item.href
+              : effectivePathname.startsWith(`${item.href}/`);
             return (
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={true}
+                onTouchStart={() => router.prefetch(item.href)}
+                onClick={() => {
+                  if (pathname !== item.href) {
+                    setOptimisticHref(item.href);
+                  }
+                }}
                 title={item.label}
                 className={cn(
                   "relative flex flex-1 flex-col items-center gap-0.5 rounded-xl py-1.5 text-[10px] font-medium transition-colors",
