@@ -152,9 +152,17 @@ export function AppStateProvider({
     return () => window.removeEventListener("focus", handleFocus);
   }, [dataState, sessionUserId, loadWorkspace]);
 
+  const productById = useMemo(() => {
+    const map = new Map<string, Product>();
+    for (const product of state.products) {
+      map.set(product.id, product);
+    }
+    return map;
+  }, [state.products]);
+
   const cartLines = useMemo(() => {
     return state.cart.flatMap((line) => {
-      const product = state.products.find((item) => item.id === line.productId);
+      const product = productById.get(line.productId);
       if (!product) {
         return [];
       }
@@ -167,7 +175,7 @@ export function AppStateProvider({
         },
       ];
     });
-  }, [state.cart, state.products]);
+  }, [state.cart, productById]);
 
   const cartTotal = useMemo(() => {
     return cartLines.reduce((sum, line) => sum + line.lineTotal, 0);

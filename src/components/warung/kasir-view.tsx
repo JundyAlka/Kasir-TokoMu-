@@ -289,8 +289,8 @@ const ProductCard = memo(function ProductCard({
         }
       }}
       className={cn(
-        "group relative flex h-[138px] xl:h-[148px] min-w-0 flex-col justify-between rounded-2xl border border-border bg-card p-2 xl:p-2.5 text-left shadow-2xs transition-all duration-100 hover:-translate-y-0.5 hover:border-primary/45 hover:shadow-md cursor-pointer select-none active:scale-[0.98] active:duration-75",
-        product.stock <= 0 && "cursor-not-allowed opacity-55 hover:translate-y-0 hover:border-border hover:shadow-2xs active:scale-100",
+        "group relative flex h-[138px] xl:h-[148px] min-w-0 flex-col justify-between rounded-2xl border border-border bg-card p-2 xl:p-2.5 text-left shadow-2xs transition-[transform,border-color] duration-100 hover:-translate-y-0.5 hover:border-primary/45 cursor-pointer select-none active:scale-[0.98] active:duration-75",
+        product.stock <= 0 && "cursor-not-allowed opacity-55 hover:translate-y-0 hover:border-border active:scale-100",
         lowStock && product.stock > 0 && "border-amber-500/40 bg-amber-500/5"
       )}
       style={{ contain: "content" }}
@@ -379,7 +379,7 @@ const ProductCard = memo(function ProductCard({
             {formatCurrency(product.sellPrice)}
           </p>
         </div>
-        <div className="flex size-5.5 xl:size-6 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-2xs transition-all duration-150 group-hover:scale-105 group-hover:bg-primary/90">
+        <div className="flex size-5.5 xl:size-6 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-2xs transition-transform duration-100 group-hover:scale-105">
           <Plus className="size-2.5 xl:size-3" />
         </div>
       </div>
@@ -1120,6 +1120,7 @@ export function KasirView() {
       return;
     }
 
+    let rafId = 0;
     const updateWidth = () => {
       const next = Math.round(element.getBoundingClientRect().width);
       setWorkspaceWidth((prev) => (prev === next ? prev : next));
@@ -1128,14 +1129,19 @@ export function KasirView() {
 
     const observer = new ResizeObserver((entries) => {
       const entry = entries[0];
-      if (entry) {
-        const next = Math.round(entry.contentRect.width);
+      if (!entry) return;
+      const next = Math.round(entry.contentRect.width);
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
         setWorkspaceWidth((prev) => (prev === next ? prev : next));
-      }
+      });
     });
     observer.observe(element);
 
-    return () => observer.disconnect();
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      observer.disconnect();
+    };
   }, []);
 
   async function refreshShiftGate() {
@@ -1255,6 +1261,7 @@ export function KasirView() {
       return;
     }
 
+    let rafId = 0;
     const updateWidth = () => {
       const next = Math.round(element.getBoundingClientRect().width);
       setProductColumnWidth((prev) => (prev === next ? prev : next));
@@ -1263,14 +1270,19 @@ export function KasirView() {
 
     const observer = new ResizeObserver((entries) => {
       const entry = entries[0];
-      if (entry) {
-        const next = Math.round(entry.contentRect.width);
+      if (!entry) return;
+      const next = Math.round(entry.contentRect.width);
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
         setProductColumnWidth((prev) => (prev === next ? prev : next));
-      }
+      });
     });
     observer.observe(element);
 
-    return () => observer.disconnect();
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      observer.disconnect();
+    };
   }, []);
 
   useEffect(() => {
@@ -1829,12 +1841,12 @@ export function KasirView() {
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-start gap-2.5 min-w-0">
-                    <div
-                      className={cn(
-                        "p-2 rounded-xl text-white shrink-0 mt-0.5 shadow-sm",
-                        shiftRemainingCalc.isOverdue ? "bg-red-600 animate-pulse" : "bg-amber-600"
-                      )}
-                    >
+                  <div
+                    className={cn(
+                      "p-2 rounded-xl text-white shrink-0 mt-0.5 shadow-sm",
+                      shiftRemainingCalc.isOverdue ? "bg-red-600" : "bg-amber-600"
+                    )}
+                  >
                       <BellRing className="size-4" />
                     </div>
                     <div className="min-w-0 flex-1">

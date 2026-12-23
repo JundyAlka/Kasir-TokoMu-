@@ -95,7 +95,30 @@ const extensionFixScript = `
         } catch(e) {}
       };
       cleanup();
-      setInterval(cleanup, 1000);
+      var bootRuns = 0;
+      var bootTimer = setInterval(function() {
+        cleanup();
+        bootRuns++;
+        if (bootRuns >= 8) {
+          clearInterval(bootTimer);
+        }
+      }, 500);
+      if (typeof MutationObserver !== 'undefined') {
+        var obs = new MutationObserver(function(mutations) {
+          for (var m = 0; m < mutations.length; m++) {
+            var target = mutations[m].target;
+            if (target && target.removeAttribute && mutations[m].attributeName) {
+              target.removeAttribute(mutations[m].attributeName);
+            }
+          }
+        });
+        obs.observe(document.documentElement, {
+          attributes: true,
+          subtree: true,
+          attributeFilter: ['bis_skin_checked', 'bis_register', 'bis_size', 'bis_depth']
+        });
+        setTimeout(function() { obs.disconnect(); }, 5000);
+      }
       if (document.readyState !== 'complete') {
         window.addEventListener('DOMContentLoaded', cleanup, { once: true });
       }
