@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BanknoteArrowDown,
   CalendarClock,
@@ -79,7 +79,10 @@ export function AppShell({
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const visibleNavigation = navigation.filter((item) => item.roles.includes(role));
+  const visibleNavigation = useMemo(
+    () => navigation.filter((item) => item.roles.includes(role)),
+    [role]
+  );
   const [optimisticHref, setOptimisticHref] = useState<string | null>(null);
   const effectivePathname = optimisticHref ?? pathname;
   const exactActiveHref = visibleNavigation.find((item) => effectivePathname === item.href)?.href;
@@ -114,6 +117,20 @@ export function AppShell({
       mainRef.current.scrollTop = 0;
     }
   }, [pathname]);
+
+  // Warm up primary dashboard routes during idle time for instant menu switching
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      for (const item of visibleNavigation.slice(0, 6)) {
+        if (item.href !== pathname) {
+          router.prefetch(item.href);
+        }
+      }
+    }, 1500);
+    return () => window.clearTimeout(timer);
+    // Run once per role/initial load
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [role]);
 
   useEffect(() => {
     if (!tabletSidebarExpanded) return;
@@ -292,7 +309,7 @@ export function AppShell({
           className={cn(
             "glass-panel flex max-md:hidden shrink-0 flex-col overflow-hidden rounded-[26px] border border-border/60 shadow-[0_32px_80px_-50px_rgba(68,39,20,0.65)]",
             tabletSidebarExpanded
-              ? "fixed inset-y-2 left-2 z-40 w-[260px] items-stretch p-3 shadow-2xl 2xl:static 2xl:inset-auto 2xl:z-auto 2xl:h-full"
+              ? "fixed inset-y-2 left-2 z-40 w-[260px] items-stretch p-3 shadow-2xl animate-in fade-in-0 slide-in-from-left-2 duration-150 2xl:static 2xl:inset-auto 2xl:z-auto 2xl:h-full 2xl:animate-none"
               : "h-full w-[60px] items-center px-1.5 py-2.5",
             leftCollapsed
               ? "2xl:w-[88px] 2xl:items-center 2xl:px-5 2xl:py-4"

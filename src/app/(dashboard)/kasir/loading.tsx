@@ -1,6 +1,6 @@
 export default function KasirLoading() {
   return (
-    <div className="grid h-full w-full gap-4 overflow-hidden animate-pulse p-1 grid-cols-[minmax(0,1fr)_minmax(320px,380px)]">
+    <div className="grid h-full w-full gap-4 overflow-hidden p-1 grid-cols-[minmax(0,1fr)_minmax(320px,380px)]">
       {/* Product Column Skeleton */}
       <div className="flex flex-col gap-4 rounded-[26px] border border-border/60 bg-card/70 p-4">
         <div className="flex items-center justify-between border-b border-border/40 pb-4">

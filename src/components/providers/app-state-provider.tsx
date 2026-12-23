@@ -160,6 +160,9 @@ export function AppStateProvider({
     return map;
   }, [state.products]);
 
+  const productByIdRef = useRef(productById);
+  productByIdRef.current = productById;
+
   const cartLines = useMemo(() => {
     return state.cart.flatMap((line) => {
       const product = productById.get(line.productId);
@@ -189,7 +192,7 @@ export function AppStateProvider({
 
   const addToCart = useCallback((productId: string) => {
     setState((current) => {
-      const product = current.products.find((item) => item.id === productId);
+      const product = productByIdRef.current.get(productId) ?? current.products.find((item) => item.id === productId);
       if (!product || product.stock <= 0) {
         return current;
       }
@@ -215,7 +218,7 @@ export function AppStateProvider({
 
   const updateCartQuantity = useCallback((productId: string, quantity: number) => {
     setState((current) => {
-      const product = current.products.find((item) => item.id === productId);
+      const product = productByIdRef.current.get(productId) ?? current.products.find((item) => item.id === productId);
       if (!product) {
         return current;
       }

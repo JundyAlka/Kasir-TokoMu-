@@ -1,6 +1,6 @@
 export default function DashboardLoading() {
   return (
-    <div className="flex h-full w-full flex-col gap-4 animate-pulse p-2">
+    <div className="flex h-full w-full flex-col gap-4 p-2">
       {/* Header skeleton */}
       <div className="flex items-center justify-between">
         <div className="h-8 w-48 rounded-2xl bg-muted/60" />
