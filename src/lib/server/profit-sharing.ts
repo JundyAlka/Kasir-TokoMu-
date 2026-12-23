@@ -50,12 +50,19 @@ export type PayoutPreview = {
   unitPrice?: number | null;
   capitalAmount?: number | null;
   initialStock?: number | null;
+  salesRevenue?: number;
+  consignorPayout?: number;
+  storeProfit?: number;
+  isStandardConsignment?: boolean;
 };
 
 export type PayoutCalculation = PeriodProfit & {
   periodStart: string;
   periodEnd: string;
   totalInvestorPayout: number;
+  totalConsignorPayout: number;
+  totalConsignmentRevenue: number;
+  totalConsignmentStoreProfit: number;
   remaining: number;
   distributableNetProfit: number;
   pcmShare: number;
@@ -240,35 +247,37 @@ async function calculateConsignmentBaseAmount(
   investment: InvestmentRow,
   periodStart: string,
   periodEnd: string
-): Promise<{ baseAmount: number; quantitySold: number }> {
+): Promise<{ baseAmount: number; salesRevenue: number; quantitySold: number }> {
   if (!investment.productId || !investment.unitCost) {
-    return Promise.resolve({ baseAmount: 0, quantitySold: 0 });
+    return Promise.resolve({ baseAmount: 0, salesRevenue: 0, quantitySold: 0 });
   }
 
   const activeStart = laterIso(periodStart, investment.startDate);
   const activeEnd = investment.endDate ? earlierIso(periodEnd, investment.endDate) : periodEnd;
 
   if (new Date(activeStart) >= new Date(activeEnd)) {
-    return Promise.resolve({ baseAmount: 0, quantitySold: 0 });
+    return Promise.resolve({ baseAmount: 0, salesRevenue: 0, quantitySold: 0 });
   }
 
-  const result = await pool.query<{ baseAmount: number; quantitySold: number }>(
+  const result = await pool.query<{ baseAmount: number; salesRevenue: number; quantitySold: number }>(
     `
       select 
         coalesce(sum(ti.quantity * (ti.unit_price - $4::int)), 0)::int as "baseAmount",
+        coalesce(sum(ti.quantity * ti.unit_price), 0)::int as "salesRevenue",
         coalesce(sum(ti.quantity), 0)::int as "quantitySold"
       from transaction_items ti
       join transactions t on t.id = ti.transaction_id
       where t.user_id = $1
         and ti.product_id = $2
-        and t.occurred_at >= $3::timestamptz
-        and t.occurred_at < $5::timestamptz
+        and coalesce(t.occurred_at, t.created_at) >= $3::timestamptz
+        and coalesce(t.occurred_at, t.created_at) < $5::timestamptz
     `,
     [workspaceOwnerId, investment.productId, activeStart, investment.unitCost, activeEnd]
   );
 
   return {
     baseAmount: Math.max(result.rows[0]?.baseAmount ?? 0, 0),
+    salesRevenue: Math.max(result.rows[0]?.salesRevenue ?? 0, 0),
     quantitySold: Math.max(result.rows[0]?.quantitySold ?? 0, 0),
   };
 }
@@ -278,7 +287,8 @@ function calculatePayoutForInvestment(
   akadType: AkadType,
   periodBaseProfit: number,
   consignmentBaseAmount: number,
-  quantitySold?: number
+  quantitySold?: number,
+  salesRevenue?: number
 ): PayoutPreview {
   const legacyType: LegacyInvestmentType =
     akadType === "barang_titip_jual" || akadType === "sales_titipan"
@@ -328,25 +338,46 @@ function calculatePayoutForInvestment(
   }
 
   if (akadType === "barang_titip_jual" || akadType === "sales_titipan") {
+    const soldCount = quantitySold ?? 0;
+    const unitCost = investment.unitCost ?? 0;
+    const sellPrice = investment.sellPrice ?? unitCost;
+    const actualRevenue = salesRevenue && salesRevenue > 0 ? salesRevenue : soldCount * sellPrice;
+    const consignorSettlement = soldCount * unitCost;
+    const storeMarginProfit = Math.max(0, actualRevenue - consignorSettlement);
+
     const nominalPerUnit = investment.profitSharePerUnitAmount;
-    const isNominal = nominalPerUnit !== null && nominalPerUnit !== undefined;
+    const isNominal = nominalPerUnit !== null && nominalPerUnit !== undefined && nominalPerUnit > 0;
+    const customPct = investment.profitSharePerUnitPct ?? investment.profitSharePct ?? 0;
+    const isStandardConsignment = !isNominal && customPct <= 0;
+
     const ratePct = isNominal
-      ? quantitySold && quantitySold > 0 && consignmentBaseAmount > 0
-        ? (nominalPerUnit / (consignmentBaseAmount / quantitySold)) * 100
+      ? soldCount > 0 && consignmentBaseAmount > 0
+        ? (nominalPerUnit / (consignmentBaseAmount / soldCount)) * 100
         : 0
-      : investment.profitSharePerUnitPct ?? investment.profitSharePct ?? 0;
-    const percentagePerUnit = quantitySold && quantitySold > 0
-      ? roundCurrency((consignmentBaseAmount / quantitySold) * (ratePct / 100))
+      : customPct;
+    const percentagePerUnit = soldCount > 0
+      ? roundCurrency((consignmentBaseAmount / soldCount) * (ratePct / 100))
       : 0;
-    const perUnit = isNominal ? Math.max(0, Math.round(nominalPerUnit)) : percentagePerUnit;
-    const amount = quantitySold && quantitySold > 0
-      ? perUnit * quantitySold
+    const perUnit = isStandardConsignment
+      ? unitCost
+      : isNominal
+      ? Math.max(0, Math.round(nominalPerUnit))
+      : percentagePerUnit;
+    const amount = isStandardConsignment
+      ? consignorSettlement
+      : soldCount > 0
+      ? perUnit * soldCount
       : roundCurrency(consignmentBaseAmount * (ratePct / 100));
-    const note = quantitySold && quantitySold > 0
-      ? `Titipan ${investment.productName ?? "produk"} terjual ${quantitySold} pcs (Bagi hasil Rp ${perUnit.toLocaleString("id-ID")}/pcs).`
+
+    const unitMargin = Math.max(0, sellPrice - unitCost);
+    const note = isStandardConsignment
+      ? soldCount > 0
+        ? `Terjual ${soldCount} pcs • Hak Penitip Rp ${consignorSettlement.toLocaleString("id-ID")} (@Rp ${unitCost.toLocaleString("id-ID")}) • Laba Toko +Rp ${storeMarginProfit.toLocaleString("id-ID")}.`
+        : `Titipan ${investment.productName ?? "produk"} (Modal Rp ${unitCost.toLocaleString("id-ID")} • Jual Rp ${sellPrice.toLocaleString("id-ID")} • Margin Toko +Rp ${unitMargin.toLocaleString("id-ID")}/pcs).`
+      : soldCount > 0
+      ? `Titipan ${investment.productName ?? "produk"} terjual ${soldCount} pcs (Bagi hasil Rp ${perUnit.toLocaleString("id-ID")}/pcs).`
       : `Titipan ${investment.productName ?? "produk"} menggunakan bagi hasil ${isNominal ? `Rp ${perUnit.toLocaleString("id-ID")}/pcs` : `${ratePct}% margin`}.`;
 
-    const soldCount = quantitySold ?? 0;
     const currStock = investment.currentStock ?? 0;
     const initialTotal = Math.max(soldCount + currStock, investment.unitCount ?? 0);
 
@@ -356,21 +387,25 @@ function calculatePayoutForInvestment(
       investorName: investment.investorName,
       akadType,
       type: legacyType,
-      baseAmount: consignmentBaseAmount,
-      baseProfit: consignmentBaseAmount,
+      baseAmount: actualRevenue,
+      baseProfit: storeMarginProfit,
       ratePct,
       sharePct: ratePct,
-      shareMode: isNominal ? "per_unit_amount" : "percentage",
-      ...(quantitySold && quantitySold > 0 ? { perUnitAmount: perUnit } : {}),
+      shareMode: isStandardConsignment || isNominal ? "per_unit_amount" : "percentage",
+      perUnitAmount: perUnit,
       amount,
       note,
       quantitySold: soldCount,
       productId: investment.productId,
       productName: investment.productName,
       currentStock: currStock,
-      unitCost: investment.unitCost,
-      unitPrice: investment.sellPrice,
+      unitCost,
+      unitPrice: sellPrice,
       initialStock: initialTotal,
+      salesRevenue: actualRevenue,
+      consignorPayout: consignorSettlement,
+      storeProfit: storeMarginProfit,
+      isStandardConsignment,
     };
   }
 
@@ -448,7 +483,7 @@ export async function calculatePayouts(
     const consignment =
       akadType === "barang_titip_jual" || akadType === "sales_titipan"
         ? await calculateConsignmentBaseAmount(workspaceOwnerId, investment, periodStart, periodEnd)
-        : { baseAmount: 0, quantitySold: 0 };
+        : { baseAmount: 0, salesRevenue: 0, quantitySold: 0 };
 
     payouts.push(
       calculatePayoutForInvestment(
@@ -456,12 +491,30 @@ export async function calculatePayouts(
         akadType,
         profit.baseProfit,
         consignment.baseAmount,
-        consignment.quantitySold
+        consignment.quantitySold,
+        consignment.salesRevenue
       )
     );
   }
 
-  const totalInvestorPayout = payouts.reduce((sum, payout) => sum + payout.amount, 0);
+  // Standard consignment settlement (unitCost * qtySold) is already deducted in COGS,
+  // so only deduct money-investor and custom-margin-share payouts from store net profit.
+  const totalInvestorPayout = payouts.reduce(
+    (sum, payout) => sum + (payout.isStandardConsignment ? 0 : payout.amount),
+    0
+  );
+  const totalConsignorPayout = payouts.reduce(
+    (sum, payout) => sum + (payout.consignorPayout ?? 0),
+    0
+  );
+  const totalConsignmentRevenue = payouts.reduce(
+    (sum, payout) => sum + (payout.salesRevenue ?? 0),
+    0
+  );
+  const totalConsignmentStoreProfit = payouts.reduce(
+    (sum, payout) => sum + (payout.storeProfit ?? 0),
+    0
+  );
   const remaining = profit.baseProfit - totalInvestorPayout;
   const positiveRemaining = Math.max(remaining, 0);
 
@@ -487,6 +540,9 @@ export async function calculatePayouts(
     periodStart,
     periodEnd,
     totalInvestorPayout,
+    totalConsignorPayout,
+    totalConsignmentRevenue,
+    totalConsignmentStoreProfit,
     remaining,
     distributableNetProfit: Math.max(profit.baseProfit, 0),
     pcmShare,

@@ -12,6 +12,7 @@ export const runtime = "nodejs";
 
 const InvestmentUpdateSchema = z
   .object({
+    investorId: z.string().min(1).optional(),
     type: z.enum(["uang", "barang_titip_jual"]).optional(),
     akadType: z
       .enum([
@@ -27,9 +28,13 @@ const InvestmentUpdateSchema = z
     monthlyReturnRatePct: z.unknown().optional(),
     profitSharePct: z.unknown().optional(),
     productId: z.unknown().optional(),
+    productName: z.string().min(1).optional(),
+    sellPrice: z.number().min(0).optional(),
+    currentStock: z.number().int().min(0).optional(),
     unitCount: z.unknown().optional(),
     unitCost: z.unknown().optional(),
     profitSharePerUnitPct: z.unknown().optional(),
+    profitSharePerUnitAmount: z.unknown().optional(),
     startDate: z.unknown().optional(),
     endDate: z.unknown().optional(),
   })

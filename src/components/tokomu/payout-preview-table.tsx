@@ -2,27 +2,38 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
-  ArrowUpRight,
   Boxes,
-  CheckCircle2,
+  Check,
+  ChevronDown,
+  ChevronUp,
   Coins,
   LayoutGrid,
-  ListFilter,
   Loader2,
   Package,
+  Pencil,
   RefreshCw,
   Save,
   Search,
-  SlidersHorizontal,
   Store,
   Table as TableIcon,
+  Trash2,
   TrendingUp,
   WalletCards,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -70,6 +81,10 @@ export type PayoutRow = {
   unitPrice?: number | null;
   capitalAmount?: number | null;
   initialStock?: number | null;
+  salesRevenue?: number;
+  consignorPayout?: number;
+  storeProfit?: number;
+  isStandardConsignment?: boolean;
 };
 
 type PayoutCalculation = {
@@ -80,10 +95,19 @@ type PayoutCalculation = {
   expenses: number;
   baseProfit: number;
   totalInvestorPayout: number;
+  totalConsignorPayout?: number;
+  totalConsignmentRevenue?: number;
+  totalConsignmentStoreProfit?: number;
   remaining: number;
   pcmShare: number;
   storeShare: number;
   payouts: PayoutRow[];
+};
+
+type InvestorOption = {
+  id: string;
+  name: string;
+  partnerType: string;
 };
 
 const akadLabels: Record<AkadType, string> = {
@@ -121,6 +145,14 @@ function parseMonthValue(value: string) {
   return { year, month };
 }
 
+function isConsignmentRow(row: PayoutRow) {
+  return (
+    row.akadType === "barang_titip_jual" ||
+    row.akadType === "sales_titipan" ||
+    row.type === "barang_titip_jual"
+  );
+}
+
 async function requestJson<T>(input: RequestInfo, init?: RequestInit): Promise<T> {
   const response = await fetch(input, {
     ...init,
@@ -141,53 +173,59 @@ export function PayoutPreviewTable({
   mode = "preview",
   onApprove,
   onPaid,
+  onEdit,
 }: Readonly<{
   rows: PayoutRow[];
   mode?: "preview" | "saved";
   onApprove?: (id: string) => void;
   onPaid?: (id: string) => void;
+  onEdit?: (row: PayoutRow) => void;
 }>) {
+  const showActions = mode === "saved" || Boolean(onEdit);
+
   return (
     <div className="overflow-x-auto rounded-2xl border border-border/60">
-      <Table className="min-w-[980px]">
+      <Table className="min-w-[1040px]">
         <TableHeader>
           <TableRow className="bg-muted/40 hover:bg-muted/40">
-            <TableHead>Investor</TableHead>
-            <TableHead>Tipe akad</TableHead>
+            <TableHead>Penitip / Investor</TableHead>
             <TableHead>Detail Produk / Modal</TableHead>
-            <TableHead>Load Progres / Terjual</TableHead>
-            <TableHead>Skema bagi hasil</TableHead>
-            <TableHead>Payout</TableHead>
+            <TableHead>Terjual &amp; Stok</TableHead>
+            <TableHead className="text-right">Omzet</TableHead>
+            <TableHead className="text-right">Hak Penitip / Payout</TableHead>
+            <TableHead className="text-right">Laba Toko</TableHead>
             <TableHead>Catatan</TableHead>
-            {mode === "saved" ? <TableHead className="text-right">Status</TableHead> : null}
+            {showActions ? <TableHead className="text-right">Aksi</TableHead> : null}
           </TableRow>
         </TableHeader>
         <TableBody>
           {rows.map((row) => {
-            const isTitipJual =
-              row.akadType === "barang_titip_jual" ||
-              row.akadType === "sales_titipan" ||
-              row.type === "barang_titip_jual";
+            const isTitipJual = isConsignmentRow(row);
             const qtySold = row.quantitySold ?? 0;
             const currStock = row.currentStock ?? 0;
-            const totalStock = row.initialStock || (qtySold + currStock) || 1;
-            const soldPct = Math.round((qtySold / totalStock) * 100);
+            const totalStock = row.initialStock || qtySold + currStock || 1;
+            const soldPct = Math.min(100, Math.round((qtySold / totalStock) * 100));
+            const unitCost = row.unitCost ?? 0;
+            const sellPrice = row.unitPrice ?? unitCost;
+            const revenue = row.salesRevenue ?? (isTitipJual ? qtySold * sellPrice : 0);
+            const payoutVal = isTitipJual ? (row.consignorPayout ?? row.amount) : row.amount;
+            const storeProfit = row.storeProfit ?? Math.max(0, revenue - payoutVal);
 
             return (
               <TableRow key={row.id ?? row.investmentId} className="hover:bg-muted/30">
                 <TableCell className="font-semibold text-foreground">
-                  <div className="flex items-center gap-2">
-                    <span className="size-2 rounded-full bg-primary" />
-                    <span>{row.investorName ?? row.investorId}</span>
+                  <div className="flex flex-col gap-1">
+                    <div className="flex items-center gap-2">
+                      <span className="size-2 rounded-full bg-primary shrink-0" />
+                      <span>{row.investorName ?? row.investorId}</span>
+                    </div>
+                    <Badge
+                      variant="outline"
+                      className="w-fit border-border bg-muted/50 text-muted-foreground font-medium text-[10px]"
+                    >
+                      {akadLabels[row.akadType] ?? row.akadType}
+                    </Badge>
                   </div>
-                </TableCell>
-                <TableCell>
-                  <Badge
-                    variant="outline"
-                    className="border-border bg-muted/50 text-muted-foreground font-medium"
-                  >
-                    {akadLabels[row.akadType] ?? row.akadType}
-                  </Badge>
                 </TableCell>
                 <TableCell>
                   {isTitipJual ? (
@@ -195,102 +233,91 @@ export function PayoutPreviewTable({
                       <span className="font-medium text-foreground block">
                         {row.productName || "Produk Titipan"}
                       </span>
-                      <span className="text-xs text-muted-foreground">
-                        Modal: {row.unitCost ? formatCurrency(row.unitCost) : "-"}
+                      <span className="text-xs text-muted-foreground tabular-nums">
+                        Titip: {unitCost > 0 ? formatCurrency(unitCost) : "-"} • Jual:{" "}
+                        {sellPrice > 0 ? formatCurrency(sellPrice) : "-"}
                       </span>
                     </div>
                   ) : (
                     <div>
                       <span className="text-xs text-muted-foreground block">Modal Investasi:</span>
-                      <span className="font-semibold text-foreground">
+                      <span className="font-semibold text-foreground tabular-nums">
                         {formatCurrency(row.capitalAmount || row.baseAmount)}
                       </span>
                     </div>
                   )}
                 </TableCell>
-                <TableCell className="min-w-[190px]">
+                <TableCell className="min-w-[175px]">
                   {isTitipJual ? (
                     <div className="space-y-1">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-semibold text-foreground">
-                          {qtySold} pcs terjual
-                        </span>
-                        <span className="text-muted-foreground text-[11px]">
-                          Sisa {currStock} pcs
-                        </span>
+                      <div className="flex items-center justify-between text-xs tabular-nums">
+                        <span className="font-semibold text-foreground">{qtySold} pcs terjual</span>
+                        <span className="text-muted-foreground text-[11px]">Sisa {currStock}</span>
                       </div>
                       <div className="h-2 w-full rounded-full bg-muted overflow-hidden border border-border/40">
                         <div
-                          className="h-full rounded-full bg-primary/80 transition-all duration-500"
+                          className="h-full rounded-full bg-primary/80"
                           style={{ width: `${Math.max(soldPct, qtySold > 0 ? 6 : 0)}%` }}
                         />
                       </div>
-                      <span className="text-[10px] text-muted-foreground block text-right">
-                        {soldPct}% berkurang
-                      </span>
                     </div>
                   ) : (
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-semibold text-foreground">
-                          Return {row.ratePct}%
-                        </span>
-                        <span className="text-muted-foreground text-[11px]">
-                          {formatCurrency(row.amount)}
-                        </span>
-                      </div>
-                      <div className="h-2 w-full rounded-full bg-muted overflow-hidden border border-border/40">
-                        <div
-                          className="h-full rounded-full bg-foreground/30 transition-all duration-500"
-                          style={{ width: `${Math.min(100, Math.max(12, row.ratePct * 10))}%` }}
-                        />
-                      </div>
-                    </div>
+                    <span className="text-xs font-medium text-foreground">
+                      Return {row.ratePct}% / bln
+                    </span>
                   )}
                 </TableCell>
-                <TableCell>
-                  {isTitipJual ? (
-                    row.shareMode === "per_unit_amount" ? (
-                      <span className="font-medium text-foreground">
-                        {formatCurrency(row.perUnitAmount ?? (qtySold > 0 ? row.amount / qtySold : 0))} / pcs
-                      </span>
-                    ) : (
-                      <span className="font-medium text-foreground">{row.ratePct}% margin</span>
-                    )
-                  ) : (
-                    <span className="font-medium text-foreground">{row.ratePct}% per bulan</span>
-                  )}
+                <TableCell className="text-right tabular-nums text-xs font-medium">
+                  {isTitipJual ? formatCurrency(revenue) : "-"}
                 </TableCell>
-                <TableCell className="font-bold text-base text-foreground">
-                  {formatCurrency(row.amount)}
+                <TableCell className="text-right font-bold text-sm text-foreground tabular-nums">
+                  {formatCurrency(payoutVal)}
                 </TableCell>
-                <TableCell className="max-w-xs whitespace-normal text-xs text-muted-foreground">
+                <TableCell className="text-right tabular-nums text-sm font-bold text-emerald-700 dark:text-emerald-400">
+                  {isTitipJual ? `+${formatCurrency(storeProfit)}` : "-"}
+                </TableCell>
+                <TableCell className="max-w-[220px] whitespace-normal text-xs text-muted-foreground">
                   {row.note}
                 </TableCell>
-                {mode === "saved" ? (
+                {showActions ? (
                   <TableCell className="text-right">
-                    <div className="flex flex-wrap justify-end gap-2">
-                      <Badge variant={row.status === "dibayar" ? "default" : "secondary"}>
-                        {row.status ?? "draft"}
-                      </Badge>
-                      {row.status === "draft" && row.id ? (
+                    <div className="flex flex-wrap items-center justify-end gap-1.5">
+                      {isTitipJual && onEdit ? (
                         <Button
                           size="sm"
                           variant="outline"
-                          className="rounded-full h-8 text-xs"
-                          onClick={() => onApprove?.(row.id!)}
+                          className="rounded-full h-7 px-2.5 text-xs gap-1 cursor-pointer"
+                          onClick={() => onEdit(row)}
                         >
-                          Setujui
+                          <Pencil className="size-3" />
+                          Edit
                         </Button>
                       ) : null}
-                      {row.status === "disetujui" && row.id ? (
-                        <Button
-                          size="sm"
-                          className="rounded-full h-8 text-xs"
-                          onClick={() => onPaid?.(row.id!)}
-                        >
-                          Tandai Dibayar
-                        </Button>
+                      {mode === "saved" ? (
+                        <>
+                          <Badge variant={row.status === "dibayar" ? "default" : "secondary"}>
+                            {row.status ?? "draft"}
+                          </Badge>
+                          {row.status === "draft" && row.id ? (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="rounded-full h-7 text-xs"
+                              onClick={() => onApprove?.(row.id!)}
+                            >
+                              Setujui
+                            </Button>
+                          ) : null}
+                          {row.status === "disetujui" && row.id ? (
+                            <Button
+                              size="sm"
+                              className="rounded-full h-7 text-xs"
+                              onClick={() => onPaid?.(row.id!)}
+                            >
+                              Tandai Dibayar
+                            </Button>
+                          ) : null}
+                        </>
                       ) : null}
                     </div>
                   </TableCell>
@@ -300,8 +327,11 @@ export function PayoutPreviewTable({
           })}
           {rows.length === 0 ? (
             <TableRow>
-              <TableCell colSpan={mode === "saved" ? 8 : 7} className="h-28 text-center text-muted-foreground">
-                Tidak ada data investor untuk kategori yang dipilih.
+              <TableCell
+                colSpan={showActions ? 8 : 7}
+                className="h-28 text-center text-muted-foreground"
+              >
+                Tidak ada data investor untuk filter yang dipilih.
               </TableCell>
             </TableRow>
           ) : null}
@@ -316,6 +346,7 @@ export function BagiHasilClient() {
   const [calculation, setCalculation] = useState<PayoutCalculation | null>(null);
   const [savedRows, setSavedRows] = useState<PayoutRow[]>([]);
   const [historyRows, setHistoryRows] = useState<PayoutRow[]>([]);
+  const [investors, setInvestors] = useState<InvestorOption[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -323,6 +354,25 @@ export function BagiHasilClient() {
   const [viewSource, setViewSource] = useState<"live" | "draft">("live");
   const [filterTab, setFilterTab] = useState<"all" | "titip_jual" | "titip_modal">("all");
   const [layoutMode, setLayoutMode] = useState<"cards" | "table">("cards");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [soldOnly, setSoldOnly] = useState(false);
+  const [expandedOwners, setExpandedOwners] = useState<Record<string, boolean>>({});
+
+  // Inline owner rename state
+  const [renamingOwnerId, setRenamingOwnerId] = useState<string | null>(null);
+  const [renamingOwnerName, setRenamingOwnerName] = useState("");
+  const [isRenamingOwner, setIsRenamingOwner] = useState(false);
+
+  // Edit consignment item dialog state
+  const [editingRow, setEditingRow] = useState<PayoutRow | null>(null);
+  const [editInvestorId, setEditInvestorId] = useState("");
+  const [editProductName, setEditProductName] = useState("");
+  const [editUnitCost, setEditUnitCost] = useState("");
+  const [editSellPrice, setEditSellPrice] = useState("");
+  const [editCurrentStock, setEditCurrentStock] = useState("");
+  const [editUnitCount, setEditUnitCount] = useState("");
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
+  const [isDeletingEdit, setIsDeletingEdit] = useState(false);
 
   const periodPayload = useMemo(() => parseMonthValue(period), [period]);
   const hasSavedDraft = savedRows.length > 0;
@@ -333,32 +383,118 @@ export function BagiHasilClient() {
     if (viewSource === "draft" && hasSavedDraft) {
       return savedRows;
     }
-    return calculation ? calculation.payouts : (hasSavedDraft ? savedRows : []);
+    return calculation ? calculation.payouts : hasSavedDraft ? savedRows : [];
   }, [viewSource, hasSavedDraft, savedRows, calculation]);
 
-  // Filtered rows based on switch filter (all, titip_jual, titip_modal)
+  const titipJualAllRows = useMemo(
+    () => rawVisibleRows.filter(isConsignmentRow),
+    [rawVisibleRows]
+  );
+  const titipJualCount = titipJualAllRows.length;
+  const titipModalCount = rawVisibleRows.length - titipJualCount;
+
+  // Summary metrics across ALL consignment rows for the selected period
+  const consignmentSummary = useMemo(() => {
+    let totalSold = 0;
+    let totalRevenue = 0;
+    let totalConsignorPayout = 0;
+    let totalStoreProfit = 0;
+    for (const r of titipJualAllRows) {
+      const qty = r.quantitySold ?? 0;
+      const rev = r.salesRevenue ?? qty * (r.unitPrice ?? r.unitCost ?? 0);
+      const consignor = r.consignorPayout ?? qty * (r.unitCost ?? 0);
+      const store = r.storeProfit ?? Math.max(0, rev - consignor);
+      totalSold += qty;
+      totalRevenue += rev;
+      totalConsignorPayout += consignor;
+      totalStoreProfit += store;
+    }
+    return { totalSold, totalRevenue, totalConsignorPayout, totalStoreProfit };
+  }, [titipJualAllRows]);
+
+  // Filtered rows based on tab, search, and soldOnly
   const visibleRows = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
     return rawVisibleRows.filter((row) => {
-      const isTitipJual =
-        row.akadType === "barang_titip_jual" ||
-        row.akadType === "sales_titipan" ||
-        row.type === "barang_titip_jual";
-      if (filterTab === "titip_jual") return isTitipJual;
-      if (filterTab === "titip_modal") return !isTitipJual;
+      const isTitip = isConsignmentRow(row);
+      if (filterTab === "titip_jual" && !isTitip) return false;
+      if (filterTab === "titip_modal" && isTitip) return false;
+      if (soldOnly && isTitip && (row.quantitySold ?? 0) <= 0) return false;
+      if (q) {
+        const hay = `${row.investorName ?? ""} ${row.productName ?? ""} ${row.note ?? ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
       return true;
     });
-  }, [rawVisibleRows, filterTab]);
+  }, [rawVisibleRows, filterTab, searchQuery, soldOnly]);
 
-  const titipJualCount = useMemo(() => {
-    return rawVisibleRows.filter(
-      (r) =>
-        r.akadType === "barang_titip_jual" ||
-        r.akadType === "sales_titipan" ||
-        r.type === "barang_titip_jual"
-    ).length;
-  }, [rawVisibleRows]);
+  // Split visible rows into money-investor rows vs grouped consignment owner cards
+  const visibleMoneyRows = useMemo(
+    () => visibleRows.filter((r) => !isConsignmentRow(r)),
+    [visibleRows]
+  );
 
-  const titipModalCount = rawVisibleRows.length - titipJualCount;
+  const groupedConsignmentOwners = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        investorId: string;
+        investorName: string;
+        rows: PayoutRow[];
+        totalSold: number;
+        totalStock: number;
+        totalRevenue: number;
+        totalConsignorPayout: number;
+        totalStoreProfit: number;
+      }
+    >();
+
+    for (const row of visibleRows) {
+      if (!isConsignmentRow(row)) continue;
+      const key = row.investorId;
+      let group = map.get(key);
+      if (!group) {
+        group = {
+          investorId: row.investorId,
+          investorName: row.investorName ?? row.investorId,
+          rows: [],
+          totalSold: 0,
+          totalStock: 0,
+          totalRevenue: 0,
+          totalConsignorPayout: 0,
+          totalStoreProfit: 0,
+        };
+        map.set(key, group);
+      }
+      const qty = row.quantitySold ?? 0;
+      const rev = row.salesRevenue ?? qty * (row.unitPrice ?? row.unitCost ?? 0);
+      const consignor = row.consignorPayout ?? qty * (row.unitCost ?? 0);
+      const store = row.storeProfit ?? Math.max(0, rev - consignor);
+      group.rows.push(row);
+      group.totalSold += qty;
+      group.totalStock += Math.max(0, row.currentStock ?? 0);
+      group.totalRevenue += rev;
+      group.totalConsignorPayout += consignor;
+      group.totalStoreProfit += store;
+    }
+
+    const list = Array.from(map.values());
+    for (const group of list) {
+      group.rows.sort((a, b) => {
+        const diff = (b.quantitySold ?? 0) - (a.quantitySold ?? 0);
+        if (diff !== 0) return diff;
+        return (a.productName ?? "").localeCompare(b.productName ?? "", "id");
+      });
+    }
+    list.sort((a, b) => {
+      if (b.totalConsignorPayout !== a.totalConsignorPayout) {
+        return b.totalConsignorPayout - a.totalConsignorPayout;
+      }
+      if (b.totalSold !== a.totalSold) return b.totalSold - a.totalSold;
+      return a.investorName.localeCompare(b.investorName, "id");
+    });
+    return list;
+  }, [visibleRows]);
 
   // Automatic realtime fetch function
   async function fetchAllData(silent = false) {
@@ -366,7 +502,7 @@ export function BagiHasilClient() {
     else setIsRefreshing(true);
 
     try {
-      const [savedData, calcData, historyData] = await Promise.all([
+      const [savedData, calcData, historyData, investorData] = await Promise.all([
         requestJson<{ payouts: PayoutRow[] }>(
           `/api/payouts?year=${periodPayload.year}&month=${periodPayload.month}`
         ).catch(() => ({ payouts: [] as PayoutRow[] })),
@@ -377,6 +513,9 @@ export function BagiHasilClient() {
         requestJson<{ payouts: PayoutRow[] }>("/api/payouts").catch(() => ({
           payouts: [] as PayoutRow[],
         })),
+        requestJson<{ investors: InvestorOption[] }>("/api/investors?status=active").catch(() => ({
+          investors: [] as InvestorOption[],
+        })),
       ]);
 
       setSavedRows(savedData.payouts);
@@ -385,20 +524,22 @@ export function BagiHasilClient() {
         setCalculatedAt(new Date());
       }
       setHistoryRows(historyData.payouts);
+      if (investorData.investors.length > 0) {
+        setInvestors(investorData.investors);
+      }
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
     }
   }
 
-  // Load immediately on period change & set up auto-sync polling
   useEffect(() => {
     let mounted = true;
 
     async function initialFetch() {
       setIsLoading(true);
       try {
-        const [savedData, calcData, historyData] = await Promise.all([
+        const [savedData, calcData, historyData, investorData] = await Promise.all([
           requestJson<{ payouts: PayoutRow[] }>(
             `/api/payouts?year=${periodPayload.year}&month=${periodPayload.month}`
           ).catch(() => ({ payouts: [] as PayoutRow[] })),
@@ -409,6 +550,9 @@ export function BagiHasilClient() {
           requestJson<{ payouts: PayoutRow[] }>("/api/payouts").catch(() => ({
             payouts: [] as PayoutRow[],
           })),
+          requestJson<{ investors: InvestorOption[] }>("/api/investors?status=active").catch(() => ({
+            investors: [] as InvestorOption[],
+          })),
         ]);
 
         if (!mounted) return;
@@ -418,6 +562,9 @@ export function BagiHasilClient() {
           setCalculatedAt(new Date());
         }
         setHistoryRows(historyData.payouts);
+        if (investorData.investors.length > 0) {
+          setInvestors(investorData.investors);
+        }
       } finally {
         if (mounted) setIsLoading(false);
       }
@@ -425,14 +572,12 @@ export function BagiHasilClient() {
 
     void initialFetch();
 
-    // Auto-polling every 30s so cashier transactions automatically update numbers
     const interval = setInterval(() => {
       if (document.visibilityState === "visible") {
         void fetchAllData(true);
       }
     }, 30000);
 
-    // Refresh immediately when window regains focus
     const handleFocus = () => {
       void fetchAllData(true);
     };
@@ -490,6 +635,99 @@ export function BagiHasilClient() {
     }
   }
 
+  function openEditDialog(row: PayoutRow) {
+    setEditingRow(row);
+    setEditInvestorId(row.investorId);
+    setEditProductName(row.productName ?? "");
+    setEditUnitCost(String(row.unitCost ?? 0));
+    setEditSellPrice(String(row.unitPrice ?? 0));
+    setEditCurrentStock(String(row.currentStock ?? 0));
+    setEditUnitCount(String(row.initialStock ?? row.currentStock ?? 0));
+  }
+
+  async function handleSaveEdit() {
+    if (!editingRow) return;
+    const cost = Math.round(Number(editUnitCost) || 0);
+    const sell = Math.round(Number(editSellPrice) || 0);
+    const stock = Math.max(0, Math.round(Number(editCurrentStock) || 0));
+    const unitCount = Math.max(0, Math.round(Number(editUnitCount) || 0));
+    const cleanName = editProductName.trim();
+
+    if (!cleanName) {
+      toast.error("Nama produk wajib diisi.");
+      return;
+    }
+    if (cost <= 0) {
+      toast.error("Harga titip (modal) harus lebih dari Rp 0.");
+      return;
+    }
+
+    setIsSavingEdit(true);
+    try {
+      await requestJson(`/api/investments/${editingRow.investmentId}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          investorId: editInvestorId || editingRow.investorId,
+          productName: cleanName,
+          unitCost: cost,
+          sellPrice: sell,
+          currentStock: stock,
+          unitCount,
+        }),
+      });
+      toast.success("Data barang titipan berhasil diperbarui.");
+      setEditingRow(null);
+      await fetchAllData(true);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Gagal memperbarui barang titipan.");
+    } finally {
+      setIsSavingEdit(false);
+    }
+  }
+
+  async function handleDeleteConsignment() {
+    if (!editingRow) return;
+    setIsDeletingEdit(true);
+    try {
+      await requestJson(`/api/investments/${editingRow.investmentId}`, {
+        method: "DELETE",
+      });
+      toast.success(`"${editingRow.productName ?? "Barang"}" dihapus dari daftar titipan.`);
+      setEditingRow(null);
+      await fetchAllData(true);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Gagal menghapus barang titipan.");
+    } finally {
+      setIsDeletingEdit(false);
+    }
+  }
+
+  async function handleSaveOwnerRename(investorId: string) {
+    const cleanName = renamingOwnerName.trim();
+    if (!cleanName) {
+      toast.error("Nama pemilik tidak boleh kosong.");
+      return;
+    }
+    setIsRenamingOwner(true);
+    try {
+      await requestJson(`/api/investors/${investorId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ name: cleanName }),
+      });
+      toast.success(`Nama penitip diperbarui menjadi "${cleanName}".`);
+      setRenamingOwnerId(null);
+      setRenamingOwnerName("");
+      await fetchAllData(true);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Gagal mengubah nama penitip.");
+    } finally {
+      setIsRenamingOwner(false);
+    }
+  }
+
+  const editMarginPerUnit =
+    (Number(editSellPrice) || 0) - (Number(editUnitCost) || 0);
+
   return (
     <div className="space-y-5">
       {/* Header Card */}
@@ -500,12 +738,8 @@ export function BagiHasilClient() {
               <CardTitle className="font-heading text-xl md:text-2xl font-bold tracking-tight text-foreground">
                 Distribusi Bagi Hasil Periode
               </CardTitle>
-              {/* Real-time Indicator Pill */}
               <div className="inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
-                <span className="relative flex size-2">
-                  <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-60" />
-                  <span className="relative inline-flex size-2 rounded-full bg-primary" />
-                </span>
+                <span className="size-2 rounded-full bg-primary" />
                 <span>Realtime</span>
                 {calculatedAt ? (
                   <span className="font-normal text-muted-foreground ml-1">
@@ -515,7 +749,7 @@ export function BagiHasilClient() {
               </div>
             </div>
             <CardDescription className="text-xs md:text-sm text-muted-foreground">
-              Perhitungan hak investor otomatis tersinkron langsung dari transaksi kasir TokoMu tanpa perlu hitung ulang manual.
+              Perhitungan hak investor &amp; barang titipan otomatis tersinkron dari transaksi kasir TokoMu. Klik Edit untuk mengoreksi pemilik, nama produk, harga titip, atau harga jual.
             </CardDescription>
           </div>
 
@@ -580,14 +814,14 @@ export function BagiHasilClient() {
         const displayTotalPayout = calculation
           ? calculation.totalInvestorPayout
           : hasSavedDraft
-          ? savedRows.reduce((sum, r) => sum + (r.amount || 0), 0)
+          ? savedRows.filter((r) => !isConsignmentRow(r)).reduce((sum, r) => sum + (r.amount || 0), 0)
           : undefined;
         const displayPcm = calculation?.pcmShare;
         const displayStore = calculation?.storeShare;
 
         return (
           <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-[24px] border border-border/70 bg-card/90 p-4 xl:p-5 shadow-xs transition-all hover:border-primary/30">
+            <div className="rounded-[24px] border border-border/70 bg-card/90 p-4 xl:p-5 shadow-xs">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-muted-foreground">Laba Bersih Periode</span>
                 <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
@@ -602,9 +836,9 @@ export function BagiHasilClient() {
               </p>
             </div>
 
-            <div className="rounded-[24px] border border-border/70 bg-card/90 p-4 xl:p-5 shadow-xs transition-all hover:border-primary/30">
+            <div className="rounded-[24px] border border-border/70 bg-card/90 p-4 xl:p-5 shadow-xs">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-muted-foreground">Total Bagi Hasil Investor</span>
+                <span className="text-xs font-medium text-muted-foreground">Bagi Hasil Investor Uang</span>
                 <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
                   <Coins className="size-4" />
                 </div>
@@ -614,7 +848,7 @@ export function BagiHasilClient() {
               </p>
             </div>
 
-            <div className="rounded-[24px] border border-border/70 bg-card/90 p-4 xl:p-5 shadow-xs transition-all hover:border-primary/30">
+            <div className="rounded-[24px] border border-border/70 bg-card/90 p-4 xl:p-5 shadow-xs">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-muted-foreground">Bagian PCM (30%)</span>
                 <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-amber-500/10 text-amber-700 dark:text-amber-400">
@@ -626,7 +860,7 @@ export function BagiHasilClient() {
               </p>
             </div>
 
-            <div className="rounded-[24px] border border-border/70 bg-card/90 p-4 xl:p-5 shadow-xs transition-all hover:border-primary/30">
+            <div className="rounded-[24px] border border-border/70 bg-card/90 p-4 xl:p-5 shadow-xs">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-muted-foreground">Bagian Toko (70%)</span>
                 <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400">
@@ -640,6 +874,49 @@ export function BagiHasilClient() {
           </section>
         );
       })()}
+
+      {/* Consignment Summary Strip */}
+      {titipJualCount > 0 ? (
+        <section className="rounded-[24px] border border-primary/25 bg-primary/6 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Package className="size-4 text-primary" />
+              <h3 className="font-heading text-sm sm:text-base font-bold text-foreground">
+                Ringkasan Barang Titipan (Konsinyasi) — {selectedMonthLabel}
+              </h3>
+            </div>
+            <Badge variant="outline" className="rounded-full bg-background/80 text-[11px] font-semibold">
+              {groupedConsignmentOwners.length} pemilik • {titipJualCount} produk
+            </Badge>
+          </div>
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-2xl border border-border/70 bg-card/90 p-3.5">
+              <p className="text-[11px] font-medium text-muted-foreground">Total Produk Terjual</p>
+              <p className="mt-1 font-heading text-lg font-bold text-foreground tabular-nums">
+                {consignmentSummary.totalSold.toLocaleString("id-ID")} pcs
+              </p>
+            </div>
+            <div className="rounded-2xl border border-border/70 bg-card/90 p-3.5">
+              <p className="text-[11px] font-medium text-muted-foreground">Omzet Barang Titipan</p>
+              <p className="mt-1 font-heading text-lg font-bold text-foreground tabular-nums">
+                {formatCurrency(consignmentSummary.totalRevenue)}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-border/70 bg-card/90 p-3.5">
+              <p className="text-[11px] font-medium text-muted-foreground">Hak / Setor Penitip (Modal)</p>
+              <p className="mt-1 font-heading text-lg font-bold text-primary tabular-nums">
+                {formatCurrency(consignmentSummary.totalConsignorPayout)}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3.5">
+              <p className="text-[11px] font-medium text-emerald-800 dark:text-emerald-300">Laba Toko dari Titipan</p>
+              <p className="mt-1 font-heading text-lg font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                +{formatCurrency(consignmentSummary.totalStoreProfit)}
+              </p>
+            </div>
+          </div>
+        </section>
+      ) : null}
 
       {/* Main Section: Switch Tabs & Visualization */}
       <Card className="rounded-[26px] border border-border/70 bg-card/85 shadow-xs overflow-hidden">
@@ -656,13 +933,12 @@ export function BagiHasilClient() {
               </CardTitle>
             </div>
 
-            {/* Source Switcher if draft exists */}
             {hasSavedDraft && (
               <div className="inline-flex items-center p-1 rounded-full border border-border/60 bg-muted/50 gap-1 text-xs">
                 <button
                   type="button"
                   className={cn(
-                    "px-3 py-1.5 rounded-full font-semibold transition-all cursor-pointer",
+                    "px-3 py-1.5 rounded-full font-semibold transition-colors cursor-pointer",
                     viewSource === "live"
                       ? "bg-card text-foreground shadow-xs"
                       : "text-muted-foreground hover:text-foreground"
@@ -674,7 +950,7 @@ export function BagiHasilClient() {
                 <button
                   type="button"
                   className={cn(
-                    "px-3 py-1.5 rounded-full font-semibold transition-all cursor-pointer",
+                    "px-3 py-1.5 rounded-full font-semibold transition-colors cursor-pointer",
                     viewSource === "draft"
                       ? "bg-card text-foreground shadow-xs"
                       : "text-muted-foreground hover:text-foreground"
@@ -687,13 +963,13 @@ export function BagiHasilClient() {
             )}
           </div>
 
-          {/* Filtering Switch Bar: Titip Jual vs Titip Modal */}
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 pt-2">
+          {/* Filtering + Search Bar */}
+          <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3 pt-1">
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 className={cn(
-                  "inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer border",
+                  "inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer border",
                   filterTab === "all"
                     ? "border-primary bg-primary text-primary-foreground font-semibold shadow-xs"
                     : "border-border/60 bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -703,7 +979,7 @@ export function BagiHasilClient() {
                 <span>Semua</span>
                 <span className={cn(
                   "rounded-full px-1.5 py-0.2 text-[10px] font-bold",
-                  filterTab === "all" ? "bg-white text-primary font-extrabold shadow-2xs" : "bg-background text-muted-foreground"
+                  filterTab === "all" ? "bg-white text-primary font-extrabold" : "bg-background text-muted-foreground"
                 )}>
                   {rawVisibleRows.length}
                 </span>
@@ -712,7 +988,7 @@ export function BagiHasilClient() {
               <button
                 type="button"
                 className={cn(
-                  "inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer border",
+                  "inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer border",
                   filterTab === "titip_jual"
                     ? "border-primary bg-primary text-primary-foreground font-semibold shadow-xs"
                     : "border-border/60 bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -720,10 +996,10 @@ export function BagiHasilClient() {
                 onClick={() => setFilterTab("titip_jual")}
               >
                 <Package className="size-3.5" />
-                <span>Konsinyasi</span>
+                <span>Barang Titipan</span>
                 <span className={cn(
                   "rounded-full px-1.5 py-0.2 text-[10px] font-bold",
-                  filterTab === "titip_jual" ? "bg-white text-primary font-extrabold shadow-2xs" : "bg-background text-muted-foreground"
+                  filterTab === "titip_jual" ? "bg-white text-primary font-extrabold" : "bg-background text-muted-foreground"
                 )}>
                   {titipJualCount}
                 </span>
@@ -732,7 +1008,7 @@ export function BagiHasilClient() {
               <button
                 type="button"
                 className={cn(
-                  "inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer border",
+                  "inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer border",
                   filterTab === "titip_modal"
                     ? "border-primary bg-primary text-primary-foreground font-semibold shadow-xs"
                     : "border-border/60 bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -743,46 +1019,81 @@ export function BagiHasilClient() {
                 <span>Titip Modal</span>
                 <span className={cn(
                   "rounded-full px-1.5 py-0.2 text-[10px] font-bold",
-                  filterTab === "titip_modal" ? "bg-white text-primary font-extrabold shadow-2xs" : "bg-background text-muted-foreground"
+                  filterTab === "titip_modal" ? "bg-white text-primary font-extrabold" : "bg-background text-muted-foreground"
                 )}>
                   {titipModalCount}
                 </span>
               </button>
+
+              <button
+                type="button"
+                onClick={() => setSoldOnly((v) => !v)}
+                className={cn(
+                  "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer border",
+                  soldOnly
+                    ? "border-emerald-600 bg-emerald-600 text-white"
+                    : "border-border/60 bg-background/70 text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <Check className="size-3.5" />
+                <span>Hanya yang Terjual</span>
+              </button>
             </div>
 
-            {/* Layout Switcher (Cards vs Table) */}
-            <div className="inline-flex items-center p-1 rounded-full border border-border/60 bg-muted/50 gap-1 self-start md:self-auto">
-              <button
-                type="button"
-                className={cn(
-                  "flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-all cursor-pointer",
-                  layoutMode === "cards"
-                    ? "bg-card text-foreground shadow-xs font-semibold"
-                    : "text-muted-foreground hover:text-foreground"
-                )}
-                onClick={() => setLayoutMode("cards")}
-              >
-                <LayoutGrid className="size-3.5" />
-                <span>Visual Card</span>
-              </button>
-              <button
-                type="button"
-                className={cn(
-                  "flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-all cursor-pointer",
-                  layoutMode === "table"
-                    ? "bg-card text-foreground shadow-xs font-semibold"
-                    : "text-muted-foreground hover:text-foreground"
-                )}
-                onClick={() => setLayoutMode("table")}
-              >
-                <TableIcon className="size-3.5" />
-                <span>Tabel</span>
-              </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative min-w-[210px] flex-1 sm:flex-initial">
+                <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
+                <Input
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Cari penitip atau produk..."
+                  className="h-9 rounded-full pl-8 pr-7 text-xs bg-background/80"
+                />
+                {searchQuery ? (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery("")}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                    aria-label="Hapus pencarian"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                ) : null}
+              </div>
+
+              <div className="inline-flex items-center p-1 rounded-full border border-border/60 bg-muted/50 gap-1">
+                <button
+                  type="button"
+                  className={cn(
+                    "flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer",
+                    layoutMode === "cards"
+                      ? "bg-card text-foreground shadow-xs font-semibold"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                  onClick={() => setLayoutMode("cards")}
+                >
+                  <LayoutGrid className="size-3.5" />
+                  <span>Per Pemilik</span>
+                </button>
+                <button
+                  type="button"
+                  className={cn(
+                    "flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer",
+                    layoutMode === "table"
+                      ? "bg-card text-foreground shadow-xs font-semibold"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                  onClick={() => setLayoutMode("table")}
+                >
+                  <TableIcon className="size-3.5" />
+                  <span>Tabel</span>
+                </button>
+              </div>
             </div>
           </div>
         </CardHeader>
 
-        <CardContent className="pt-6">
+        <CardContent className="pt-5 space-y-5">
           {isLoading && !calculation && visibleRows.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 gap-3 text-muted-foreground">
               <Loader2 className="size-8 animate-spin text-primary" />
@@ -793,9 +1104,11 @@ export function BagiHasilClient() {
               <div className="mx-auto mb-3 flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
                 <Boxes className="size-6" />
               </div>
-              <p className="font-heading font-semibold text-foreground text-sm sm:text-base">Tidak ada data investor untuk kategori ini</p>
+              <p className="font-heading font-semibold text-foreground text-sm sm:text-base">
+                Tidak ada data untuk filter ini
+              </p>
               <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">
-                Silakan ganti kategori filter di atas atau pilih periode bulan lainnya untuk melihat pembagian bagi hasil.
+                Coba ubah kata kunci pencarian, nonaktifkan filter &ldquo;Hanya yang Terjual&rdquo;, atau pilih periode bulan lainnya.
               </p>
             </div>
           ) : layoutMode === "table" ? (
@@ -804,210 +1117,284 @@ export function BagiHasilClient() {
               mode={viewSource === "draft" ? "saved" : "preview"}
               onApprove={(id) => void updateStatus(id, "disetujui")}
               onPaid={(id) => void updateStatus(id, "dibayar")}
+              onEdit={viewSource === "live" ? openEditDialog : undefined}
             />
           ) : (
-            /* Visual Cards Presentation */
-            <div className="grid gap-4 md:grid-cols-2">
-              {visibleRows.map((row) => {
-                const isTitipJual =
-                  row.akadType === "barang_titip_jual" ||
-                  row.akadType === "sales_titipan" ||
-                  row.type === "barang_titip_jual";
-                const qtySold = row.quantitySold ?? 0;
-                const currStock = row.currentStock ?? 0;
-                const totalStock = row.initialStock || (qtySold + currStock) || 1;
-                const soldPct = Math.min(100, Math.round((qtySold / totalStock) * 100));
-
-                return (
-                  <div
-                    key={row.id ?? row.investmentId}
-                    className="flex flex-col justify-between rounded-[22px] border border-border/70 bg-card/90 p-5 shadow-xs hover:shadow-sm hover:border-primary/40 transition-all space-y-4"
-                  >
-                    {/* Card Header */}
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2">
-                          <span className="size-2 rounded-full bg-foreground/40" />
-                          <h4 className="font-bold text-base text-foreground">
-                            {row.investorName ?? row.investorId}
-                          </h4>
-                        </div>
-                        <Badge
-                          variant="outline"
-                          className="border-border bg-muted/50 text-muted-foreground text-[11px] font-medium"
-                        >
-                          {akadLabels[row.akadType] ?? row.akadType}
-                        </Badge>
-                      </div>
-
-                      <div className="text-right">
-                        <p className="text-[11px] font-medium text-muted-foreground">Hak Payout</p>
-                        <p className="text-xl font-bold text-foreground tracking-tight">
-                          {formatCurrency(row.amount)}
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Middle Section: Titip Jual vs Titip Modal */}
-                    {isTitipJual ? (
-                      <div className="space-y-3">
-                        {/* Visual Load Bar Garis Load Berkurangnya Barang */}
-                        <div className="rounded-xl border border-border bg-muted/30 p-3.5 space-y-2.5">
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="font-medium text-foreground flex items-center gap-1.5">
-                              <Boxes className="size-3.5 text-muted-foreground" />
-                              Stok Barang Terjual
-                            </span>
-                            <Badge
-                              variant="outline"
-                              className="border-border bg-muted/50 text-foreground font-semibold text-[11px]"
-                            >
-                              {soldPct}% Terjual
-                            </Badge>
+            <div className="space-y-4">
+              {/* Money Investor Cards */}
+              {visibleMoneyRows.length > 0 ? (
+                <div className="grid gap-4 md:grid-cols-2">
+                  {visibleMoneyRows.map((row) => (
+                    <div
+                      key={row.id ?? row.investmentId}
+                      className="flex flex-col justify-between rounded-[22px] border border-border/70 bg-card/90 p-5 shadow-xs space-y-4"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2">
+                            <span className="size-2 rounded-full bg-foreground/40" />
+                            <h4 className="font-bold text-base text-foreground">
+                              {row.investorName ?? row.investorId}
+                            </h4>
                           </div>
-
-                          {/* Progress Track */}
-                          <div className="relative h-2.5 w-full rounded-full bg-muted overflow-hidden border border-border/40">
-                            <div
-                              className="h-full rounded-full bg-primary/75 transition-all duration-700"
-                              style={{ width: `${Math.max(soldPct, qtySold > 0 ? 5 : 0)}%` }}
-                            />
-                          </div>
-
-                          {/* Info Status Barang */}
-                          <div className="flex flex-wrap items-center justify-between text-xs gap-1 pt-0.5">
-                            <span className="font-semibold text-foreground">
-                              Terjual: {qtySold} pcs
-                            </span>
-                            <span className="text-muted-foreground font-medium">
-                              Sisa: {currStock} pcs
-                            </span>
-                            <span className="text-muted-foreground text-[11px]">
-                              Total: {totalStock} pcs
-                            </span>
-                          </div>
-                        </div>
-
-                        {/* Rincian Produk Terjual */}
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
-                          <div className="rounded-xl border border-border/50 bg-muted/30 p-2.5">
-                            <p className="text-muted-foreground text-[11px]">Produk</p>
-                            <p className="font-semibold text-foreground truncate mt-0.5" title={row.productName || ""}>
-                              {row.productName || "Barang Titipan"}
-                            </p>
-                          </div>
-
-                          <div className="rounded-xl border border-border/50 bg-muted/30 p-2.5">
-                            <p className="text-muted-foreground text-[11px]">Modal Dasar</p>
-                            <p className="font-semibold text-foreground mt-0.5">
-                              {row.unitCost ? formatCurrency(row.unitCost) : "-"}
-                            </p>
-                          </div>
-
-                          <div className="rounded-xl border border-border/50 bg-muted/30 p-2.5 col-span-2 sm:col-span-1">
-                            <p className="text-muted-foreground text-[11px]">Skema Bagi Hasil</p>
-                            <p className="font-semibold text-foreground mt-0.5">
-                              {row.shareMode === "per_unit_amount"
-                                ? `${formatCurrency(row.perUnitAmount ?? (qtySold > 0 ? row.amount / qtySold : 0))} / pcs`
-                                : `${row.ratePct}% margin`}
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="space-y-3">
-                        {/* Visual Load Bar Distribusi Titip Modal */}
-                        <div className="rounded-xl border border-border bg-muted/30 p-3.5 space-y-2.5">
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="font-medium text-foreground flex items-center gap-1.5">
-                              <Coins className="size-3.5 text-muted-foreground" />
-                              Distribusi Return Modal
-                            </span>
-                            <Badge
-                              variant="outline"
-                              className="border-border bg-muted/50 text-foreground font-semibold text-[11px]"
-                            >
-                              {row.ratePct}% Return
-                            </Badge>
-                          </div>
-
-                          {/* Progress Track */}
-                          <div className="relative h-2.5 w-full rounded-full bg-muted overflow-hidden border border-border/40">
-                            <div
-                              className="h-full rounded-full bg-foreground/25 transition-all duration-700"
-                              style={{ width: `${Math.min(100, Math.max(12, row.ratePct * 10))}%` }}
-                            />
-                          </div>
-
-                          <div className="flex items-center justify-between text-xs pt-0.5">
-                            <span className="font-semibold text-foreground">
-                              Bagi Hasil: {formatCurrency(row.amount)}
-                            </span>
-                            <span className="text-muted-foreground text-[11px]">
-                              Rate: {row.ratePct}% / bulan
-                            </span>
-                          </div>
-                        </div>
-
-                        {/* Nominal Modal Highlight */}
-                        <div className="grid grid-cols-2 gap-2 text-xs">
-                          <div className="rounded-xl border border-border/50 bg-muted/30 p-2.5">
-                            <p className="text-muted-foreground text-[11px]">Nominal Modal</p>
-                            <p className="font-bold text-foreground text-sm mt-0.5">
-                              {formatCurrency(row.capitalAmount || row.baseAmount)}
-                            </p>
-                          </div>
-
-                          <div className="rounded-xl border border-border/50 bg-muted/30 p-2.5">
-                            <p className="text-muted-foreground text-[11px]">Skema Akad</p>
-                            <p className="font-semibold text-foreground mt-0.5">
-                              {akadLabels[row.akadType] ?? row.akadType} ({row.ratePct}%)
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Bottom: Note & Action Buttons for saved draft */}
-                    <div className="border-t border-border/40 pt-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs text-muted-foreground">
-                      <p className="italic leading-relaxed">{row.note}</p>
-
-                      {viewSource === "draft" && row.id ? (
-                        <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
-                          <Badge variant={row.status === "dibayar" ? "default" : "secondary"}>
-                            {row.status ?? "draft"}
+                          <Badge
+                            variant="outline"
+                            className="border-border bg-muted/50 text-muted-foreground text-[11px] font-medium"
+                          >
+                            {akadLabels[row.akadType] ?? row.akadType}
                           </Badge>
-                          {row.status === "draft" ? (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="rounded-full h-7 text-xs"
-                              onClick={() => void updateStatus(row.id!, "disetujui")}
-                            >
-                              Setujui
-                            </Button>
-                          ) : null}
-                          {row.status === "disetujui" ? (
-                            <Button
-                              size="sm"
-                              className="rounded-full h-7 text-xs"
-                              onClick={() => void updateStatus(row.id!, "dibayar")}
-                            >
-                              Tandai Dibayar
-                            </Button>
-                          ) : null}
                         </div>
-                      ) : null}
+                        <div className="text-right">
+                          <p className="text-[11px] font-medium text-muted-foreground">Hak Payout</p>
+                          <p className="text-xl font-bold text-foreground tracking-tight tabular-nums">
+                            {formatCurrency(row.amount)}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 text-xs">
+                        <div className="rounded-xl border border-border/50 bg-muted/30 p-2.5">
+                          <p className="text-muted-foreground text-[11px]">Nominal Modal</p>
+                          <p className="font-bold text-foreground text-sm mt-0.5 tabular-nums">
+                            {formatCurrency(row.capitalAmount || row.baseAmount)}
+                          </p>
+                        </div>
+                        <div className="rounded-xl border border-border/50 bg-muted/30 p-2.5">
+                          <p className="text-muted-foreground text-[11px]">Skema Akad</p>
+                          <p className="font-semibold text-foreground mt-0.5">
+                            {akadLabels[row.akadType] ?? row.akadType} ({row.ratePct}%)
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="border-t border-border/40 pt-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs text-muted-foreground">
+                        <p className="italic leading-relaxed">{row.note}</p>
+                        {viewSource === "draft" && row.id ? (
+                          <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
+                            <Badge variant={row.status === "dibayar" ? "default" : "secondary"}>
+                              {row.status ?? "draft"}
+                            </Badge>
+                            {row.status === "draft" ? (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="rounded-full h-7 text-xs"
+                                onClick={() => void updateStatus(row.id!, "disetujui")}
+                              >
+                                Setujui
+                              </Button>
+                            ) : null}
+                            {row.status === "disetujui" ? (
+                              <Button
+                                size="sm"
+                                className="rounded-full h-7 text-xs"
+                                onClick={() => void updateStatus(row.id!, "dibayar")}
+                              >
+                                Tandai Dibayar
+                              </Button>
+                            ) : null}
+                          </div>
+                        ) : null}
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  ))}
+                </div>
+              ) : null}
+
+              {/* Grouped Consignment Owner Cards */}
+              {groupedConsignmentOwners.length > 0 ? (
+                <div className="space-y-3">
+                  {groupedConsignmentOwners.map((group) => {
+                    const isExpanded =
+                      expandedOwners[group.investorId] !== undefined
+                        ? expandedOwners[group.investorId]
+                        : searchQuery.trim().length > 0 || group.totalSold > 0;
+                    const isRenaming = renamingOwnerId === group.investorId;
+
+                    return (
+                      <div
+                        key={group.investorId}
+                        className="rounded-[22px] border border-border/80 bg-card/90 shadow-xs overflow-hidden"
+                      >
+                        {/* Owner Header */}
+                        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 p-4 bg-muted/25">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/12 text-primary">
+                              <Package className="size-4" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              {isRenaming ? (
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <Input
+                                    value={renamingOwnerName}
+                                    onChange={(e) => setRenamingOwnerName(e.target.value)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === "Enter") {
+                                        void handleSaveOwnerRename(group.investorId);
+                                      } else if (e.key === "Escape") {
+                                        setRenamingOwnerId(null);
+                                      }
+                                    }}
+                                    className="h-8 w-48 rounded-lg text-sm font-semibold"
+                                    autoFocus
+                                  />
+                                  <Button
+                                    size="sm"
+                                    className="h-8 rounded-lg px-2.5 text-xs"
+                                    disabled={isRenamingOwner}
+                                    onClick={() => void handleSaveOwnerRename(group.investorId)}
+                                  >
+                                    {isRenamingOwner ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    className="h-8 rounded-lg px-2 text-xs"
+                                    onClick={() => setRenamingOwnerId(null)}
+                                  >
+                                    Batal
+                                  </Button>
+                                </div>
+                              ) : (
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <h4 className="font-heading text-base font-bold text-foreground truncate">
+                                    {group.investorName}
+                                  </h4>
+                                  <Badge variant="outline" className="rounded-full text-[11px] bg-background">
+                                    {group.rows.length} produk
+                                  </Badge>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setRenamingOwnerId(group.investorId);
+                                      setRenamingOwnerName(group.investorName);
+                                    }}
+                                    title="Edit nama pemilik titipan"
+                                    className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium text-muted-foreground hover:bg-background hover:text-primary transition-colors cursor-pointer"
+                                  >
+                                    <Pencil className="size-3" />
+                                    Ubah Nama
+                                  </button>
+                                </div>
+                              )}
+                              <p className="text-[11px] text-muted-foreground mt-0.5 tabular-nums">
+                                Sisa stok aktif: <strong className="text-foreground">{group.totalStock} pcs</strong> • Omzet: {formatCurrency(group.totalRevenue)}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 lg:justify-end">
+                            <span className="rounded-full border border-border/70 bg-background px-2.5 py-1 text-xs font-semibold tabular-nums">
+                              Terjual {group.totalSold} pcs
+                            </span>
+                            <span className="rounded-full border border-primary/30 bg-primary/10 px-2.5 py-1 text-xs font-bold text-primary tabular-nums">
+                              Setor: {formatCurrency(group.totalConsignorPayout)}
+                            </span>
+                            <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                              Laba Toko: +{formatCurrency(group.totalStoreProfit)}
+                            </span>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-8 rounded-full px-2.5 text-xs gap-1 cursor-pointer"
+                              onClick={() =>
+                                setExpandedOwners((prev) => ({
+                                  ...prev,
+                                  [group.investorId]: !isExpanded,
+                                }))
+                              }
+                            >
+                              {isExpanded ? (
+                                <>
+                                  <ChevronUp className="size-3.5" />
+                                  Tutup
+                                </>
+                              ) : (
+                                <>
+                                  <ChevronDown className="size-3.5" />
+                                  Rincian
+                                </>
+                              )}
+                            </Button>
+                          </div>
+                        </div>
+
+                        {/* Owner Products List */}
+                        {isExpanded ? (
+                          <div className="divide-y divide-border/50 border-t border-border/60">
+                            {group.rows.map((row) => {
+                              const qty = row.quantitySold ?? 0;
+                              const unitCost = row.unitCost ?? 0;
+                              const sellPrice = row.unitPrice ?? unitCost;
+                              const unitMargin = sellPrice - unitCost;
+                              const consignor = row.consignorPayout ?? qty * unitCost;
+                              const rev = row.salesRevenue ?? qty * sellPrice;
+                              const store = row.storeProfit ?? Math.max(0, rev - consignor);
+
+                              return (
+                                <div
+                                  key={row.id ?? row.investmentId}
+                                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-4 py-2.5 hover:bg-muted/25 transition-colors"
+                                >
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <p className="text-sm font-semibold text-foreground truncate">
+                                        {row.productName || "Produk Titipan"}
+                                      </p>
+                                      {qty > 0 ? (
+                                        <Badge className="rounded-full bg-primary/12 text-primary border border-primary/25 text-[10px] font-bold hover:bg-primary/15">
+                                          Terjual {qty} pcs
+                                        </Badge>
+                                      ) : null}
+                                    </div>
+                                    <p className="text-[11px] text-muted-foreground tabular-nums mt-0.5">
+                                      Titip {formatCurrency(unitCost)} • Jual {formatCurrency(sellPrice)}{" "}
+                                      <span className={unitMargin >= 0 ? "text-emerald-700 dark:text-emerald-400 font-semibold" : "text-destructive font-semibold"}>
+                                        ({unitMargin >= 0 ? "+" : ""}{formatCurrency(unitMargin)}/pcs)
+                                      </span>{" "}
+                                      • Sisa {row.currentStock ?? 0} pcs
+                                    </p>
+                                  </div>
+
+                                  <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                                    <div className="text-left sm:text-right tabular-nums">
+                                      <p className="text-xs font-bold text-foreground">
+                                        Setor: {formatCurrency(consignor)}
+                                      </p>
+                                      <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                                        Laba Toko: +{formatCurrency(store)}
+                                      </p>
+                                    </div>
+                                    {viewSource === "live" ? (
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        className="h-8 rounded-full px-2.5 text-xs gap-1 cursor-pointer"
+                                        onClick={() => openEditDialog(row)}
+                                      >
+                                        <Pencil className="size-3" />
+                                        Edit
+                                      </Button>
+                                    ) : null}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : null}
             </div>
           )}
         </CardContent>
       </Card>
 
-      {/* History Section if exists */}
+      {/* History Section */}
       {historyRows.length > 0 && (
         <div className="space-y-4 pt-2">
           <div className="flex items-center gap-2">
@@ -1043,6 +1430,167 @@ export function BagiHasilClient() {
             ))}
         </div>
       )}
+
+      {/* Edit Consignment Item Dialog */}
+      <Dialog
+        open={Boolean(editingRow)}
+        onOpenChange={(open) => {
+          if (!open) setEditingRow(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-lg rounded-2xl border border-border bg-card p-5 shadow-2xl">
+          <DialogHeader className="text-left">
+            <DialogTitle className="font-heading text-xl font-bold">
+              Edit Barang Titipan
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Perubahan langsung tersinkron ke data produk kasir, inventaris, dan perhitungan bagi hasil.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3.5 py-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-owner" className="text-xs font-semibold">
+                Pemilik / Penitip
+              </Label>
+              <Select
+                value={editInvestorId}
+                onValueChange={(val) => setEditInvestorId(val || "")}
+              >
+                <SelectTrigger id="edit-owner" className="h-10 w-full rounded-xl">
+                  <SelectValue placeholder="Pilih pemilik titipan" />
+                </SelectTrigger>
+                <SelectContent className="max-h-60 rounded-xl z-[120]">
+                  {investors.map((inv) => (
+                    <SelectItem key={inv.id} value={inv.id}>
+                      {inv.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-product-name" className="text-xs font-semibold">
+                Nama Produk
+              </Label>
+              <Input
+                id="edit-product-name"
+                value={editProductName}
+                onChange={(e) => setEditProductName(e.target.value)}
+                className="h-10 rounded-xl"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-unit-cost" className="text-xs font-semibold">
+                  Harga Titip / Modal (Rp)
+                </Label>
+                <Input
+                  id="edit-unit-cost"
+                  type="number"
+                  min={0}
+                  value={editUnitCost}
+                  onChange={(e) => setEditUnitCost(e.target.value)}
+                  className="h-10 rounded-xl font-semibold tabular-nums"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-sell-price" className="text-xs font-semibold">
+                  Harga Jual Toko (Rp)
+                </Label>
+                <Input
+                  id="edit-sell-price"
+                  type="number"
+                  min={0}
+                  value={editSellPrice}
+                  onChange={(e) => setEditSellPrice(e.target.value)}
+                  className="h-10 rounded-xl font-semibold tabular-nums"
+                />
+              </div>
+            </div>
+
+            <div
+              className={cn(
+                "rounded-xl border px-3 py-2 text-xs font-semibold flex items-center justify-between",
+                editMarginPerUnit >= 0
+                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
+                  : "border-destructive/30 bg-destructive/10 text-destructive"
+              )}
+            >
+              <span>Margin Laba Toko per pcs:</span>
+              <span className="tabular-nums">
+                {editMarginPerUnit >= 0 ? "+" : ""}
+                {formatCurrency(editMarginPerUnit)}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-current-stock" className="text-xs font-semibold">
+                  Stok Saat Ini (pcs)
+                </Label>
+                <Input
+                  id="edit-current-stock"
+                  type="number"
+                  min={0}
+                  value={editCurrentStock}
+                  onChange={(e) => setEditCurrentStock(e.target.value)}
+                  className="h-10 rounded-xl tabular-nums"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-unit-count" className="text-xs font-semibold">
+                  Jumlah Awal Titip (pcs)
+                </Label>
+                <Input
+                  id="edit-unit-count"
+                  type="number"
+                  min={0}
+                  value={editUnitCount}
+                  onChange={(e) => setEditUnitCount(e.target.value)}
+                  className="h-10 rounded-xl tabular-nums"
+                />
+              </div>
+            </div>
+          </div>
+
+          <DialogFooter className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2 pt-3 border-t border-border/60">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="rounded-xl text-destructive hover:bg-destructive/10 hover:text-destructive gap-1.5"
+              disabled={isDeletingEdit || isSavingEdit}
+              onClick={() => void handleDeleteConsignment()}
+            >
+              {isDeletingEdit ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
+              Hapus dari Titipan
+            </Button>
+
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="rounded-xl h-9 text-xs sm:text-sm"
+                onClick={() => setEditingRow(null)}
+              >
+                Batal
+              </Button>
+              <Button
+                type="button"
+                className="rounded-xl h-9 text-xs sm:text-sm font-semibold gap-1.5"
+                disabled={isSavingEdit || isDeletingEdit}
+                onClick={() => void handleSaveEdit()}
+              >
+                {isSavingEdit ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
+                Simpan Perubahan
+              </Button>
+            </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -32,6 +32,7 @@ const AIAssistantPanel = dynamic(
   () => import("@/components/warung/ai-assistant-panel").then((mod) => mod.AIAssistantPanel),
   { ssr: false }
 );
+import { TitipanAuditReminderModal } from "@/components/tokomu/titipan-audit-reminder-modal";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { RoleProvider } from "@/components/role-gate";
 import { cn } from "@/lib/utils";
@@ -282,6 +283,7 @@ export function AppShell({
 
   return (
     <div suppressHydrationWarning className={cn("relative flex flex-col h-full w-full overflow-hidden bg-background", isResizing && "select-none cursor-col-resize")}>
+      <TitipanAuditReminderModal role={role} />
       {/* Instant non-blocking route transition bar */}
       {isNavigating ? (
         <div

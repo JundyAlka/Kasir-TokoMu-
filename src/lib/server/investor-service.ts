@@ -112,6 +112,15 @@ function parsePositiveNumber(value: unknown, field: string) {
   return numberValue;
 }
 
+function parseNonNegativeNumber(value: unknown, field: string) {
+  const numberValue = parseNumber(value, field);
+  if (numberValue < 0) {
+    throw new Error(`${field} tidak boleh negatif.`);
+  }
+
+  return numberValue;
+}
+
 function parseDate(value: unknown, field: string) {
   if (value === undefined || value === null || value === "") {
     return nowIso();
@@ -316,7 +325,7 @@ function normalizeUpdateInvestmentDraft(
     unitCount:
       draft.unitCount === undefined
         ? current.unitCount ?? 0
-        : parsePositiveNumber(draft.unitCount, "Jumlah unit"),
+        : parseNonNegativeNumber(draft.unitCount, "Jumlah unit"),
     unitCost:
       draft.unitCost === undefined
         ? current.unitCost ?? 0
@@ -676,7 +685,12 @@ export async function createInvestment(
 export async function updateInvestment(
   workspaceOwnerId: string,
   id: string,
-  draft: InvestmentDraft
+  draft: InvestmentDraft & {
+    investorId?: string;
+    productName?: string;
+    sellPrice?: number;
+    currentStock?: number;
+  }
 ) {
   const existing = await findInvestment(workspaceOwnerId, id);
   if (!existing) {
@@ -684,16 +698,43 @@ export async function updateInvestment(
   }
 
   const next = normalizeUpdateInvestmentDraft(existing, draft);
+  const timestamp = nowIso();
+
+  if (draft.investorId && draft.investorId !== existing.investorId) {
+    await validateInvestorForInvestment(workspaceOwnerId, draft.investorId);
+  }
 
   if (next.type === "barang_titip_jual") {
     await ensureProduct(workspaceOwnerId, next.productId);
+
+    const productPatch: Partial<typeof products.$inferInsert> = {};
+    if (draft.productName && draft.productName.trim()) {
+      productPatch.name = draft.productName.trim();
+    }
+    if (draft.unitCost !== undefined && next.unitCost > 0) {
+      productPatch.buyPrice = next.unitCost;
+    }
+    if (draft.sellPrice !== undefined && Number.isFinite(draft.sellPrice) && draft.sellPrice >= 0) {
+      productPatch.sellPrice = Math.round(draft.sellPrice);
+    }
+    if (draft.currentStock !== undefined && Number.isFinite(draft.currentStock) && draft.currentStock >= 0) {
+      productPatch.stock = Math.round(draft.currentStock);
+    }
+    if (Object.keys(productPatch).length > 0) {
+      productPatch.updatedAt = timestamp;
+      await db
+        .update(products)
+        .set(productPatch)
+        .where(and(eq(products.userId, workspaceOwnerId), eq(products.id, next.productId)));
+    }
   }
 
   const [investment] = await db
     .update(investments)
     .set({
       ...next,
-      updatedAt: nowIso(),
+      ...(draft.investorId ? { investorId: draft.investorId } : {}),
+      updatedAt: timestamp,
     })
     .where(and(eq(investments.workspaceOwnerId, workspaceOwnerId), eq(investments.id, id)))
     .returning();

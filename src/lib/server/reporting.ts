@@ -586,73 +586,142 @@ export type AssetCapitalSummary = {
   investorMoneyCapital: number;
   consignmentCapital: number;
   dailyConsignmentLiability: number;
+  monthlyConsignmentSales?: number;
+  monthlyConsignmentStoreProfit?: number;
 };
 
 export async function getAssetCapitalSummary(workspaceOwnerId: string): Promise<AssetCapitalSummary> {
-  const inventoryResult = await pool.query<{ inventoryCapital: string }>(
-    `
-    select coalesce(sum(stock * buy_price), 0)::text as "inventoryCapital"
-    from products
-    where user_id = $1 and stock > 0
-    `,
-    [workspaceOwnerId]
+  const currentJakarta = jakartaNow();
+  const currentMonthRange = getJakartaMonthRange(
+    currentJakarta.getFullYear(),
+    currentJakarta.getMonth() + 1
   );
 
-  const debtsResult = await pool.query<{ activeReceivables: string }>(
-    `
-    select coalesce(sum(amount - paid_amount), 0)::text as "activeReceivables"
-    from debts
-    where user_id = $1 and is_paid = 0
-    `,
-    [workspaceOwnerId]
-  );
-
-  const investmentsResult = await pool.query<{ investorMoneyCapital: string }>(
-    `
-    select 
-      coalesce(sum(i.amount), 0)::text as "investorMoneyCapital"
-    from investments i join investors inv on inv.id = i.investor_id
-    where i.workspace_owner_id = $1 and i.is_active = 1 and i.type = 'uang'
-      and inv.workspace_owner_id = $1 and inv.partner_type = 'investor_uang'
-    `,
-    [workspaceOwnerId]
-  );
-
-  const [legacyCapitalResult, intakeCapitalResult, dailyLiabilityResult] = await Promise.all([
+  const [
+    inventoryResult,
+    debtsResult,
+    investmentsResult,
+    legacyCapitalResult,
+    intakeCapitalResult,
+    dailyLiabilityResult,
+    monthlyConsignmentResult,
+    monthlyTitipanSettledResult,
+  ] = await Promise.all([
+    pool.query<{ inventoryCapital: string }>(
+      `
+      select coalesce(sum(stock * buy_price), 0)::text as "inventoryCapital"
+      from products
+      where user_id = $1 and stock > 0
+      `,
+      [workspaceOwnerId]
+    ),
+    pool.query<{ activeReceivables: string }>(
+      `
+      select coalesce(sum(amount - paid_amount), 0)::text as "activeReceivables"
+      from debts
+      where user_id = $1 and is_paid = 0
+      `,
+      [workspaceOwnerId]
+    ),
+    pool.query<{ investorMoneyCapital: string }>(
+      `
+      select 
+        coalesce(sum(i.amount), 0)::text as "investorMoneyCapital"
+      from investments i join investors inv on inv.id = i.investor_id
+      where i.workspace_owner_id = $1 and i.is_active = 1 and i.type = 'uang'
+        and inv.workspace_owner_id = $1 and inv.is_active = 1 and inv.partner_type = 'investor_uang'
+      `,
+      [workspaceOwnerId]
+    ),
+    // Modal Barang Titipan: nilai beli stok aktif produk konsinyasi (live stock * unit_cost)
     pool.query<{ investorId: string; amount: string }>(
-      `select i.investor_id as "investorId", coalesce(sum(coalesce(i.amount, i.unit_count * i.unit_cost)), 0)::text as amount
-       from investments i join investors inv on inv.id = i.investor_id and inv.workspace_owner_id = i.workspace_owner_id
-       where i.workspace_owner_id = $1 and i.is_active = 1 and inv.partner_type = 'titipan_bagihasil'
+      `select
+         i.investor_id as "investorId",
+         coalesce(sum(
+           case
+             when p.id is not null then greatest(coalesce(p.stock, 0), 0) * coalesce(i.unit_cost, p.buy_price, 0)
+             else coalesce(i.amount, coalesce(i.unit_count, 0) * coalesce(i.unit_cost, 0), 0)
+           end
+         ), 0)::text as amount
+       from investments i
+       join investors inv on inv.id = i.investor_id and inv.workspace_owner_id = i.workspace_owner_id
+       left join products p on p.id = i.product_id and p.user_id = i.workspace_owner_id
+       where i.workspace_owner_id = $1
+         and i.is_active = 1
+         and inv.is_active = 1
+         and inv.partner_type in ('titipan_bagihasil', 'sales_harian')
          and i.type = 'barang_titip_jual'
        group by i.investor_id`,
       [workspaceOwnerId]
     ),
     pool.query<{ investorId: string; amount: string }>(
-      `select ti.investor_id as "investorId", coalesce(sum((ti.qty_in - ti.qty_sold) * ti.unit_cost), 0)::text as amount
+      `select ti.investor_id as "investorId", coalesce(sum(greatest(0, ti.qty_in - ti.qty_sold) * ti.unit_cost), 0)::text as amount
        from titipan_intakes ti join investors inv on inv.id = ti.investor_id and inv.workspace_owner_id = ti.user_id
-       where ti.user_id = $1 and inv.partner_type = 'titipan_bagihasil'
+       where ti.user_id = $1 and inv.is_active = 1 and inv.partner_type in ('titipan_bagihasil', 'sales_harian')
        group by ti.investor_id`,
       [workspaceOwnerId]
     ),
     pool.query<{ amount: string }>(
       `select coalesce(sum(greatest(0, ti.qty_sold * ti.unit_cost - ti.settled_amount)), 0)::text as amount
        from titipan_intakes ti join investors inv on inv.id = ti.investor_id and inv.workspace_owner_id = ti.user_id
-       where ti.user_id = $1 and inv.partner_type = 'sales_harian'`,
+       where ti.user_id = $1 and inv.is_active = 1 and inv.partner_type = 'sales_harian'`,
       [workspaceOwnerId]
     ),
+    // Penjualan barang titipan bulan berjalan (untuk menghitung kewajiban setor penitip & laba toko titipan)
+    pool.query<{ payableCost: string; salesRevenue: string }>(
+      `select
+         coalesce(sum(ti.quantity * coalesce(i.unit_cost, p.buy_price, ti.cost_price)), 0)::text as "payableCost",
+         coalesce(sum(ti.quantity * ti.unit_price), 0)::text as "salesRevenue"
+       from transaction_items ti
+       join transactions t on t.id = ti.transaction_id
+       join investments i on i.product_id = ti.product_id
+         and i.workspace_owner_id = t.user_id
+         and i.is_active = 1
+         and i.type = 'barang_titip_jual'
+       join investors inv on inv.id = i.investor_id
+         and inv.workspace_owner_id = i.workspace_owner_id
+         and inv.is_active = 1
+       left join products p on p.id = ti.product_id and p.user_id = t.user_id
+       where t.user_id = $1
+         and coalesce(t.occurred_at, t.created_at) >= $2::timestamptz
+         and coalesce(t.occurred_at, t.created_at) < $3::timestamptz`,
+      [workspaceOwnerId, currentMonthRange.start, currentMonthRange.end]
+    ),
+    // Total setor titipan yang sudah dibayarkan di bulan berjalan
+    pool.query<{ settled: string }>(
+      `select coalesce(sum(amount), 0)::text as settled
+       from expenses
+       where user_id = $1
+         and expense_type = 'sales_titipan'
+         and created_at >= $2::timestamptz
+         and created_at < $3::timestamptz`,
+      [workspaceOwnerId, currentMonthRange.start, currentMonthRange.end]
+    ),
   ]);
+
   const legacyInvestorIds = new Set(legacyCapitalResult.rows.map((row) => row.investorId));
   const consignmentCapital =
     legacyCapitalResult.rows.reduce((total, row) => total + Number(row.amount), 0) +
     intakeCapitalResult.rows
       .filter((row) => !legacyInvestorIds.has(row.investorId))
       .reduce((total, row) => total + Number(row.amount), 0);
+
+  const monthlyPayableCost = Number(monthlyConsignmentResult.rows[0]?.payableCost ?? 0);
+  const monthlyConsignmentSales = Number(monthlyConsignmentResult.rows[0]?.salesRevenue ?? 0);
+  const monthlySettled = Number(monthlyTitipanSettledResult.rows[0]?.settled ?? 0);
+  const intakeLiability = Number(dailyLiabilityResult.rows[0]?.amount ?? 0);
+  const monthlyUnsettledConsignment = Math.max(0, monthlyPayableCost - monthlySettled);
+  const dailyConsignmentLiability = Math.max(intakeLiability, monthlyUnsettledConsignment);
+  const monthlyConsignmentStoreProfit = Math.max(0, monthlyConsignmentSales - monthlyPayableCost);
+
   return {
     inventoryCapital: Number(inventoryResult.rows[0]?.inventoryCapital ?? 0),
     activeReceivables: Number(debtsResult.rows[0]?.activeReceivables ?? 0),
     investorMoneyCapital: Number(investmentsResult.rows[0]?.investorMoneyCapital ?? 0),
     consignmentCapital,
-    dailyConsignmentLiability: Number(dailyLiabilityResult.rows[0]?.amount ?? 0),
+    dailyConsignmentLiability,
+    monthlyConsignmentSales,
+    monthlyConsignmentStoreProfit,
   };
 }
 

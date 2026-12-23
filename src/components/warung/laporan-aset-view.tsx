@@ -17,6 +17,8 @@ type AssetCapitalSummary = {
   investorMoneyCapital: number;
   consignmentCapital: number;
   dailyConsignmentLiability: number;
+  monthlyConsignmentSales?: number;
+  monthlyConsignmentStoreProfit?: number;
 };
 
 const emptySummary: AssetCapitalSummary = {
@@ -25,6 +27,8 @@ const emptySummary: AssetCapitalSummary = {
   investorMoneyCapital: 0,
   consignmentCapital: 0,
   dailyConsignmentLiability: 0,
+  monthlyConsignmentSales: 0,
+  monthlyConsignmentStoreProfit: 0,
 };
 
 // ExpenseRecordDialog moved to pengeluaran-restok-view.tsx
@@ -196,6 +200,22 @@ export function LaporanAsetView() {
                   <span className="text-sm font-medium text-foreground/80">Hutang Titipan Harian (Kewajiban)</span>
                 </div>
                 <span className="font-semibold text-red-600">{formatCurrency(summary.dailyConsignmentLiability)}</span>
+              </div>
+              <div className="flex items-center justify-between border-t border-border/50 pt-3">
+                <div className="flex items-center gap-2">
+                  <Package className="size-4 text-primary/70" />
+                  <span className="text-sm font-medium text-foreground/80">Omzet Barang Titipan (Bulan Ini)</span>
+                </div>
+                <span className="font-semibold">{formatCurrency(summary.monthlyConsignmentSales ?? 0)}</span>
+              </div>
+              <div className="flex items-center justify-between pt-1">
+                <div className="flex items-center gap-2">
+                  <Coins className="size-4 text-emerald-600/80" />
+                  <span className="text-sm font-medium text-foreground/80">Laba Toko dari Titipan (Bulan Ini)</span>
+                </div>
+                <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                  +{formatCurrency(summary.monthlyConsignmentStoreProfit ?? 0)}
+                </span>
               </div>
             </div>
           </CardContent>
