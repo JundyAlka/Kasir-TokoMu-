@@ -6,7 +6,7 @@ import { useTheme } from "@/components/providers/theme-provider";
 import { cn } from "@/lib/utils";
 
 type Mode = "light" | "dark" | "system";
-type Variant = "sidebar" | "default";
+type Variant = "sidebar" | "default" | "brand";
 
 const options: { value: Mode; label: string; icon: typeof Sun }[] = [
   { value: "light", label: "Terang", icon: Sun },
@@ -25,6 +25,11 @@ const styles: Record<Variant, { container: string; active: string; inactive: str
     container: "border-border/60 bg-muted/60",
     active: "bg-primary text-primary-foreground shadow-sm",
     inactive: "text-muted-foreground hover:bg-card hover:text-foreground",
+  },
+  brand: {
+    container: "border-white/25 bg-black/15",
+    active: "bg-white text-orange-600 shadow-sm",
+    inactive: "text-white/85 hover:bg-white/15 hover:text-white",
   },
 };
 

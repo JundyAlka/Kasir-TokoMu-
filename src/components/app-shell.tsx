@@ -105,8 +105,33 @@ export function AppShell({
   const [hasPendingMonthlyReport, setHasPendingMonthlyReport] = useState(false);
   const [hasPendingPcmReport, setHasPendingPcmReport] = useState(false);
   const [pendingPcmPeriod, setPendingPcmPeriod] = useState<string | null>(null);
+  const [liveClock, setLiveClock] = useState("");
   const unsavedTransactionsRef = useRef(false);
   const mainRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const updateClock = () => {
+      const now = new Date();
+      const datePart = new Intl.DateTimeFormat("id-ID", {
+        timeZone: "Asia/Jakarta",
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+      }).format(now);
+      const timePart = new Intl.DateTimeFormat("id-ID", {
+        timeZone: "Asia/Jakarta",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      })
+        .format(now)
+        .replace(".", ":");
+      setLiveClock(`${datePart} • ${timePart}`);
+    };
+    updateClock();
+    const id = window.setInterval(updateClock, 30000);
+    return () => window.clearInterval(id);
+  }, []);
 
   useEffect(() => {
     if (isCashierRestrictedPath(role, pathname)) {
@@ -335,7 +360,7 @@ export function AppShell({
           {leftCollapsed ? (
             <div
               title={`${displayStoreName} — ${POS_TAGLINE}`}
-              className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-primary/85 text-primary-foreground shadow-sm ring-1 ring-primary/25"
+              className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-orange-500 to-amber-500 text-white shadow-sm ring-1 ring-orange-400/50"
             >
               <Store className="size-5" />
             </div>
@@ -344,16 +369,27 @@ export function AppShell({
               className={cn(
                 "flex shrink-0",
                 tabletSidebarExpanded
-                  ? "items-center justify-end"
+                  ? "items-center justify-between gap-2"
                   : "flex-col items-center gap-2",
                 "2xl:hidden"
               )}
             >
+              {tabletSidebarExpanded ? (
+                <div className="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-border/70 bg-card/90 px-2.5 py-1 text-[11px] font-semibold text-foreground/85 shadow-2xs">
+                  <span className="size-2 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />
+                  <span className="truncate">{liveClock || "Live • Kasir"}</span>
+                </div>
+              ) : null}
               <Button
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                className="h-8 w-8 rounded-xl"
+                className={cn(
+                  "h-8 w-8 shrink-0 rounded-xl",
+                  tabletSidebarExpanded
+                    ? "border border-orange-500/35 bg-orange-500/12 text-orange-600 hover:bg-orange-500/20 dark:border-orange-400/35 dark:bg-orange-500/15 dark:text-orange-300 shadow-2xs"
+                    : ""
+                )}
                 onClick={() => setTabletSidebarExpanded((value) => !value)}
                 aria-label={tabletSidebarExpanded ? "Ringkas sidebar" : "Lebarkan sidebar"}
                 title={tabletSidebarExpanded ? "Ringkas sidebar" : "Lebarkan sidebar"}
@@ -368,51 +404,66 @@ export function AppShell({
           )}
 
           {!leftCollapsed ? (
+            <div className="mb-2.5 hidden shrink-0 items-center justify-between gap-2 2xl:flex">
+              <div className="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-border/70 bg-card/90 px-2.5 py-1 text-[11px] font-semibold text-foreground/85 shadow-2xs">
+                <span className="size-2 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />
+                <span className="truncate">{liveClock || "Live • Kasir"}</span>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => setLeftCollapsed(true)}
+                aria-label="Tutup sidebar"
+                title="Tutup sidebar"
+                className="h-8 w-8 shrink-0 rounded-xl border border-orange-500/35 bg-orange-500/12 text-orange-600 shadow-2xs hover:bg-orange-500/20 dark:border-orange-400/35 dark:bg-orange-500/15 dark:text-orange-300"
+              >
+                <ChevronsLeft className="size-4" />
+              </Button>
+            </div>
+          ) : null}
+
+          {!leftCollapsed ? (
             <div
               className={cn(
-                "sidebar-content-fade rounded-[20px] border border-primary/25 bg-gradient-to-br from-primary/14 via-primary/7 to-card/90 px-3.5 py-3 text-foreground shadow-sm dark:border-sidebar-border dark:from-primary/18 dark:via-sidebar dark:to-sidebar",
+                "sidebar-content-fade rounded-[20px] border border-orange-400/70 bg-gradient-to-br from-orange-500 via-orange-500 to-amber-500 px-3.5 py-3 text-white shadow-[0_14px_30px_-14px_rgba(234,88,12,0.75)] dark:border-orange-400/40 dark:from-orange-600 dark:via-orange-600 dark:to-amber-600",
                 tabletSidebarExpanded ? "mt-2.5 block sidebar-content-visible" : "hidden 2xl:block 2xl:rounded-[22px] 2xl:px-4 2xl:py-3.5 sidebar-content-visible"
               )}
             >
               <div className="flex items-center gap-3">
-                <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-primary/85 text-primary-foreground shadow-sm ring-1 ring-primary/25 2xl:size-10">
+                <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white/20 text-white ring-1 ring-white/35 2xl:size-10">
                   <Store className="size-4 2xl:size-[18px]" />
                 </div>
                 <div className="min-w-0 flex-1">
                   <p
                     title={displayStoreName}
-                    className="font-heading truncate text-sm font-bold leading-snug tracking-tight text-foreground 2xl:text-[15px]"
+                    className="font-heading truncate text-sm font-bold leading-snug tracking-tight text-white 2xl:text-[15px]"
                   >
                     {displayStoreName}
                   </p>
-                  <p className="mt-0.5 truncate text-[11px] font-medium leading-tight text-muted-foreground">
+                  <p className="mt-0.5 truncate text-[11px] font-medium leading-tight text-white/90">
                     {POS_TAGLINE}
                   </p>
                 </div>
               </div>
-              <div className="mt-2.5 border-t border-primary/15 pt-2.5 dark:border-border/50">
-                <ThemeToggle />
+              <div className="mt-2.5 border-t border-white/25 pt-2.5">
+                <ThemeToggle variant="brand" />
               </div>
             </div>
           ) : null}
 
-          <Button
-            variant="ghost"
-            size={leftCollapsed ? "default" : "icon-sm"}
-            onClick={() => setLeftCollapsed((v) => !v)}
-            aria-label={leftCollapsed ? "Buka sidebar" : "Tutup sidebar"}
-            title={leftCollapsed ? "Buka sidebar" : "Tutup sidebar"}
-            className={cn(
-              "mt-3 hidden rounded-xl 2xl:inline-flex",
-              leftCollapsed ? "size-12 p-0" : "self-end",
-            )}
-          >
-            {leftCollapsed ? (
+          {leftCollapsed ? (
+            <Button
+              variant="ghost"
+              size="default"
+              onClick={() => setLeftCollapsed(false)}
+              aria-label="Buka sidebar"
+              title="Buka sidebar"
+              className="mt-3 hidden size-12 rounded-xl border border-orange-500/35 bg-orange-500/12 p-0 text-orange-600 hover:bg-orange-500/20 2xl:inline-flex dark:border-orange-400/35 dark:bg-orange-500/15 dark:text-orange-300"
+            >
               <ChevronsRight className="size-4" />
-            ) : (
-              <ChevronsLeft className="size-4" />
-            )}
-          </Button>
+            </Button>
+          ) : null}
 
           <nav
             className={cn(
