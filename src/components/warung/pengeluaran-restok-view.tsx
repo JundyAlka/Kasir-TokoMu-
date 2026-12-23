@@ -248,6 +248,10 @@ export function ExpenseRecordDialog({
         throw new Error(errorData?.error?.issues?.[0]?.message || errorData?.error || "Gagal mencatat pengeluaran");
       }
 
+      const responseData = (await response.json().catch(() => null)) as {
+        autoPayout?: { investorName: string; amount: number } | null;
+      } | null;
+
       const shouldPromptStockUpdate =
         (category === "sales_toko" || category === "sales_titipan") &&
         !(category === "sales_toko" && restockEnabled);
@@ -260,7 +264,13 @@ export function ExpenseRecordDialog({
           }
         : null;
 
-      toast.success("Catatan kas keluar berhasil disimpan");
+      if (responseData?.autoPayout) {
+        toast.success(
+          `Pengeluaran tersimpan & Payout bulan ini untuk ${responseData.autoPayout.investorName} otomatis terupdate (${formatCurrency(responseData.autoPayout.amount)})!`
+        );
+      } else {
+        toast.success("Catatan kas keluar berhasil disimpan");
+      }
       onOpenChange(false);
       setTitle("");
       setAmount("");

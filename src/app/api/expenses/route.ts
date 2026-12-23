@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
       }
     );
     
-    return NextResponse.json({ expense });
+    return NextResponse.json({ expense, autoPayout: expense.autoPayout ?? null });
   } catch (error) {
     return handleRouteError(error, "Gagal mencatat pengeluaran.");
   }

@@ -379,7 +379,7 @@ export async function listInvestors(
   const currentMonth = Number(formatInTimeZone(new Date(), JAKARTA_TIME_ZONE, "M"));
   const monthRange = getJakartaMonthRange(currentYear, currentMonth);
 
-  const [result, itemsResult] = await Promise.all([
+  const [result, itemsResult, soldResult] = await Promise.all([
     pool.query<{
       id: string;
       name: string;
@@ -441,8 +441,10 @@ export async function listInvestors(
             coalesce(sum(p.amount), 0)::int as payout_amount_this_month
           from investor_payouts p
           where p.workspace_owner_id = $1
-            and p.period_end >= $2::timestamptz
-            and p.period_end < $3::timestamptz
+            and (
+              (p.paid_at >= $2::timestamptz and p.paid_at < $3::timestamptz)
+              or (p.period_start >= $2::timestamptz and p.period_start < $3::timestamptz)
+            )
           group by p.investor_id
         ) payouts on payouts.investor_id = inv.id
         where inv.workspace_owner_id = $1
@@ -483,6 +485,26 @@ export async function listInvestors(
       `,
       [workspaceOwnerId]
     ),
+    pool.query<{
+      investorId: string;
+      totalSold: number;
+    }>(
+      `
+        select
+          i.investor_id as "investorId",
+          coalesce(sum(ti.quantity), 0)::int as "totalSold"
+        from investments i
+        join transaction_items ti on ti.product_id = i.product_id
+        join transactions t on t.id = ti.transaction_id and t.user_id = $1
+        where i.workspace_owner_id = $1
+          and i.is_active = 1
+          and i.type = 'barang_titip_jual'
+          and coalesce(t.occurred_at, t.created_at) >= $2::timestamptz
+          and coalesce(t.occurred_at, t.created_at) < $3::timestamptz
+        group by i.investor_id
+      `,
+      [workspaceOwnerId, monthRange.start, monthRange.end]
+    ),
   ]);
 
   const itemsByInvestor = new Map<
@@ -512,9 +534,15 @@ export async function listInvestors(
     itemsByInvestor.set(item.investorId, list);
   }
 
+  const soldByInvestor = new Map<string, number>();
+  for (const row of soldResult.rows) {
+    soldByInvestor.set(row.investorId, row.totalSold);
+  }
+
   return result.rows.map((row) => ({
     ...row,
     consignmentItems: itemsByInvestor.get(row.id) ?? [],
+    totalSoldThisMonth: soldByInvestor.get(row.id) ?? 0,
   }));
 }
 

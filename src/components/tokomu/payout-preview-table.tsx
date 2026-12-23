@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
+  ArrowUpDown,
+  BanknoteArrowDown,
   Boxes,
   Check,
   ChevronDown,
@@ -54,6 +56,7 @@ import {
 import { formatCurrency } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { AkadType } from "@/lib/server/profit-sharing";
+import { InvestorPayoutDialog } from "@/components/tokomu/investor-payout-dialog";
 
 type PayoutStatus = "draft" | "disetujui" | "dibayar";
 
@@ -357,7 +360,15 @@ export function BagiHasilClient() {
   const [layoutMode, setLayoutMode] = useState<"cards" | "table">("cards");
   const [searchQuery, setSearchQuery] = useState("");
   const [soldOnly, setSoldOnly] = useState(false);
+  const [sortBy, setSortBy] = useState<
+    "sales_desc" | "items_desc" | "payout_desc" | "name_asc" | "name_desc"
+  >("sales_desc");
   const [expandedOwners, setExpandedOwners] = useState<Record<string, boolean>>({});
+  const [payoutTarget, setPayoutTarget] = useState<{
+    investorId: string;
+    investorName: string;
+    suggestedAmount: number;
+  } | null>(null);
 
   // Inline owner rename state
   const [renamingOwnerId, setRenamingOwnerId] = useState<string | null>(null);
@@ -497,14 +508,75 @@ export function BagiHasilClient() {
       });
     }
     list.sort((a, b) => {
-      if (b.totalConsignorPayout !== a.totalConsignorPayout) {
-        return b.totalConsignorPayout - a.totalConsignorPayout;
+      switch (sortBy) {
+        case "sales_desc":
+          if (b.totalSold !== a.totalSold) return b.totalSold - a.totalSold;
+          if (b.totalConsignorPayout !== a.totalConsignorPayout) {
+            return b.totalConsignorPayout - a.totalConsignorPayout;
+          }
+          return a.investorName.localeCompare(b.investorName, "id");
+        case "items_desc":
+          if (b.rows.length !== a.rows.length) return b.rows.length - a.rows.length;
+          return a.investorName.localeCompare(b.investorName, "id");
+        case "payout_desc":
+          if (b.totalConsignorPayout !== a.totalConsignorPayout) {
+            return b.totalConsignorPayout - a.totalConsignorPayout;
+          }
+          if (b.totalSold !== a.totalSold) return b.totalSold - a.totalSold;
+          return a.investorName.localeCompare(b.investorName, "id");
+        case "name_asc":
+          return a.investorName.localeCompare(b.investorName, "id");
+        case "name_desc":
+          return b.investorName.localeCompare(a.investorName, "id");
       }
-      if (b.totalSold !== a.totalSold) return b.totalSold - a.totalSold;
-      return a.investorName.localeCompare(b.investorName, "id");
     });
     return list;
-  }, [visibleRows]);
+  }, [visibleRows, sortBy]);
+
+  const sortedVisibleRows = useMemo(() => {
+    const ownerItemCount = new Map<string, number>();
+    for (const r of visibleRows) {
+      ownerItemCount.set(r.investorId, (ownerItemCount.get(r.investorId) ?? 0) + 1);
+    }
+    return [...visibleRows].sort((a, b) => {
+      switch (sortBy) {
+        case "sales_desc": {
+          const diff = (b.quantitySold ?? 0) - (a.quantitySold ?? 0);
+          if (diff !== 0) return diff;
+          return (a.investorName ?? "").localeCompare(b.investorName ?? "", "id");
+        }
+        case "items_desc": {
+          const diff = (ownerItemCount.get(b.investorId) ?? 0) - (ownerItemCount.get(a.investorId) ?? 0);
+          if (diff !== 0) return diff;
+          return (a.investorName ?? "").localeCompare(b.investorName ?? "", "id");
+        }
+        case "payout_desc": {
+          const valA = isConsignmentRow(a) ? (a.consignorPayout ?? a.amount) : a.amount;
+          const valB = isConsignmentRow(b) ? (b.consignorPayout ?? b.amount) : b.amount;
+          if (valB !== valA) return valB - valA;
+          return (a.investorName ?? "").localeCompare(b.investorName ?? "", "id");
+        }
+        case "name_asc": {
+          const cmp = (a.investorName ?? "").localeCompare(b.investorName ?? "", "id");
+          if (cmp !== 0) return cmp;
+          return (a.productName ?? "").localeCompare(b.productName ?? "", "id");
+        }
+        case "name_desc": {
+          const cmp = (b.investorName ?? "").localeCompare(a.investorName ?? "", "id");
+          if (cmp !== 0) return cmp;
+          return (a.productName ?? "").localeCompare(b.productName ?? "", "id");
+        }
+      }
+    });
+  }, [visibleRows, sortBy]);
+
+  const sortLabels: Record<typeof sortBy, string> = {
+    sales_desc: "Penjualan Terbanyak",
+    items_desc: "Barang Terbanyak",
+    payout_desc: "Setor / Payout Tertinggi",
+    name_asc: "Nama (A–Z)",
+    name_desc: "Nama (Z–A)",
+  };
 
   // Automatic realtime fetch function
   async function fetchAllData(silent = false) {
@@ -1168,6 +1240,27 @@ export function BagiHasilClient() {
                 ) : null}
               </div>
 
+              <div className="flex items-center gap-1.5">
+                <ArrowUpDown className="size-3.5 text-muted-foreground hidden sm:inline shrink-0" />
+                <Select
+                  value={sortBy}
+                  onValueChange={(val) =>
+                    setSortBy((val as typeof sortBy) || "sales_desc")
+                  }
+                >
+                  <SelectTrigger className="h-9 w-[180px] rounded-full bg-background/80 text-xs font-medium px-3">
+                    <SelectValue>{sortLabels[sortBy]}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent className="rounded-xl z-[100]">
+                    {(Object.keys(sortLabels) as Array<keyof typeof sortLabels>).map((key) => (
+                      <SelectItem key={key} value={key} className="text-xs">
+                        {sortLabels[key]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
               <div className="inline-flex items-center p-1 rounded-full border border-border/60 bg-muted/50 gap-1">
                 <button
                   type="button"
@@ -1220,7 +1313,7 @@ export function BagiHasilClient() {
             </div>
           ) : layoutMode === "table" ? (
             <PayoutPreviewTable
-              rows={visibleRows}
+              rows={sortedVisibleRows}
               mode={viewSource === "draft" ? "saved" : "preview"}
               onApprove={(id) => void updateStatus(id, "disetujui")}
               onPaid={(id) => void updateStatus(id, "dibayar")}
@@ -1416,6 +1509,21 @@ export function BagiHasilClient() {
                             <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
                               Laba Toko: +{formatCurrency(group.totalStoreProfit)}
                             </span>
+                            <Button
+                              type="button"
+                              size="sm"
+                              className="h-8 rounded-full bg-orange-500 px-3 text-xs font-semibold text-white hover:bg-orange-600 gap-1 cursor-pointer shadow-xs"
+                              onClick={() =>
+                                setPayoutTarget({
+                                  investorId: group.investorId,
+                                  investorName: group.investorName,
+                                  suggestedAmount: group.totalConsignorPayout,
+                                })
+                              }
+                            >
+                              <BanknoteArrowDown className="size-3.5" />
+                              <span>Catat Payout</span>
+                            </Button>
                             <Button
                               type="button"
                               variant="outline"
@@ -1891,6 +1999,17 @@ export function BagiHasilClient() {
           </form>
         </DialogContent>
       </Dialog>
+
+      <InvestorPayoutDialog
+        open={Boolean(payoutTarget)}
+        onOpenChange={(open) => {
+          if (!open) setPayoutTarget(null);
+        }}
+        investorId={payoutTarget?.investorId ?? ""}
+        investorName={payoutTarget?.investorName ?? ""}
+        suggestedAmount={payoutTarget?.suggestedAmount ?? 0}
+        onRecorded={() => void fetchAllData(true)}
+      />
     </div>
   );
 }

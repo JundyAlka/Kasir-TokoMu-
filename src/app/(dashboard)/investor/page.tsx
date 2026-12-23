@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { InactiveInvestorManager } from "@/components/tokomu/inactive-investor-manager";
 import { InvestorCard, type InvestorSummary } from "@/components/tokomu/investor-card";
+import { InvestorListClient } from "@/components/tokomu/investor-list-client";
 import { InvestorOverviewDialog } from "@/components/tokomu/investor-overview-dialog";
 import { InvestorFormDialog } from "@/components/tokomu/investor-form-dialog";
 import { getRequestUser } from "@/lib/server/app-service";
@@ -136,11 +137,7 @@ export default async function InvestorPage({
         status === "inactive" ? (
           <InactiveInvestorManager investors={investors} />
         ) : (
-          <div className="grid gap-4 md:grid-cols-2">
-            {investors.map((investor) => (
-              <InvestorCard key={investor.id} investor={investor} />
-            ))}
-          </div>
+          <InvestorListClient investors={investors} />
         )
       ) : (
         <Card className="border-border/60 bg-card/80">
