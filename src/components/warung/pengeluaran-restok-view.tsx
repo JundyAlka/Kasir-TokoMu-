@@ -45,6 +45,10 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { StatCard } from "@/components/stat-card";
+import {
+  PostExpenseStockDialog,
+  type PostExpenseStockContext,
+} from "@/components/tokomu/post-expense-stock-dialog";
 import { formatCompactCurrency, formatCurrency } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -141,6 +145,7 @@ export function ExpenseRecordDialog({
   const [restockEnabled, setRestockEnabled] = useState(false);
   const [restockProductId, setRestockProductId] = useState("");
   const [restockQuantity, setRestockQuantity] = useState("");
+  const [stockPromptContext, setStockPromptContext] = useState<PostExpenseStockContext | null>(null);
   const isCashier = role === "kasir";
 
   const computedTitipanProfit = useMemo(() => {
@@ -243,6 +248,18 @@ export function ExpenseRecordDialog({
         throw new Error(errorData?.error?.issues?.[0]?.message || errorData?.error || "Gagal mencatat pengeluaran");
       }
 
+      const shouldPromptStockUpdate =
+        (category === "sales_toko" || category === "sales_titipan") &&
+        !(category === "sales_toko" && restockEnabled);
+      const savedStockContext: PostExpenseStockContext | null = shouldPromptStockUpdate
+        ? {
+            title: cleanTitle,
+            category: category as "sales_toko" | "sales_titipan",
+            amount: numAmount,
+            supplierOrPartnerName: supplierOrPartnerName.trim() || undefined,
+          }
+        : null;
+
       toast.success("Catatan kas keluar berhasil disimpan");
       onOpenChange(false);
       setTitle("");
@@ -258,6 +275,9 @@ export function ExpenseRecordDialog({
       setRestockProductId("");
       setRestockQuantity("");
       onRecorded?.();
+      if (savedStockContext) {
+        setStockPromptContext(savedStockContext);
+      }
     } catch (err: any) {
       toast.error(err.message);
     } finally {
@@ -269,6 +289,7 @@ export function ExpenseRecordDialog({
   const CategoryIcon = selectedCategoryMeta.icon;
 
   return (
+    <Fragment>
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-xl md:max-w-2xl w-full max-h-[92vh] sm:max-h-[88vh] rounded-2xl border border-border/80 bg-card p-0 gap-0 shadow-2xl flex flex-col overflow-hidden">
         <DialogHeader className="p-5 sm:p-6 pb-4 border-b border-border/60 shrink-0 bg-card text-left">
@@ -695,6 +716,14 @@ export function ExpenseRecordDialog({
         </form>
       </DialogContent>
     </Dialog>
+
+    <PostExpenseStockDialog
+      open={Boolean(stockPromptContext)}
+      context={stockPromptContext}
+      onClose={() => setStockPromptContext(null)}
+      onStockUpdated={() => onRecorded?.()}
+    />
+    </Fragment>
   );
 }
 
