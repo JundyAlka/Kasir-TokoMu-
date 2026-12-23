@@ -18,6 +18,7 @@ import {
   Table as TableIcon,
   Trash2,
   TrendingUp,
+  UserPlus,
   WalletCards,
   X,
 } from "lucide-react";
@@ -366,6 +367,8 @@ export function BagiHasilClient() {
   // Edit consignment item dialog state
   const [editingRow, setEditingRow] = useState<PayoutRow | null>(null);
   const [editInvestorId, setEditInvestorId] = useState("");
+  const [newOwnerNameInEdit, setNewOwnerNameInEdit] = useState("");
+  const [newOwnerWhatsappInEdit, setNewOwnerWhatsappInEdit] = useState("");
   const [editProductName, setEditProductName] = useState("");
   const [editUnitCost, setEditUnitCost] = useState("");
   const [editSellPrice, setEditSellPrice] = useState("");
@@ -373,6 +376,13 @@ export function BagiHasilClient() {
   const [editUnitCount, setEditUnitCount] = useState("");
   const [isSavingEdit, setIsSavingEdit] = useState(false);
   const [isDeletingEdit, setIsDeletingEdit] = useState(false);
+
+  // Standalone "Tambah Penitip Baru" dialog state
+  const [addOwnerDialogOpen, setAddOwnerDialogOpen] = useState(false);
+  const [addOwnerName, setAddOwnerName] = useState("");
+  const [addOwnerWhatsapp, setAddOwnerWhatsapp] = useState("");
+  const [addOwnerNotes, setAddOwnerNotes] = useState("");
+  const [isSavingNewOwner, setIsSavingNewOwner] = useState(false);
 
   const periodPayload = useMemo(() => parseMonthValue(period), [period]);
   const hasSavedDraft = savedRows.length > 0;
@@ -638,6 +648,8 @@ export function BagiHasilClient() {
   function openEditDialog(row: PayoutRow) {
     setEditingRow(row);
     setEditInvestorId(row.investorId);
+    setNewOwnerNameInEdit("");
+    setNewOwnerWhatsappInEdit("");
     setEditProductName(row.productName ?? "");
     setEditUnitCost(String(row.unitCost ?? 0));
     setEditSellPrice(String(row.unitPrice ?? 0));
@@ -652,6 +664,7 @@ export function BagiHasilClient() {
     const stock = Math.max(0, Math.round(Number(editCurrentStock) || 0));
     const unitCount = Math.max(0, Math.round(Number(editUnitCount) || 0));
     const cleanName = editProductName.trim();
+    const isCreatingNewOwner = editInvestorId === "__new__";
 
     if (!cleanName) {
       toast.error("Nama produk wajib diisi.");
@@ -661,13 +674,40 @@ export function BagiHasilClient() {
       toast.error("Harga titip (modal) harus lebih dari Rp 0.");
       return;
     }
+    if (isCreatingNewOwner && !newOwnerNameInEdit.trim()) {
+      toast.error("Nama pemilik / penitip baru wajib diisi.");
+      return;
+    }
 
     setIsSavingEdit(true);
     try {
+      let targetInvestorId = editInvestorId || editingRow.investorId;
+      let targetOwnerName =
+        investors.find((i) => i.id === targetInvestorId)?.name ??
+        editingRow.investorName ??
+        "pemilik baru";
+
+      if (isCreatingNewOwner) {
+        const created = await requestJson<{ investor: InvestorOption }>("/api/investors", {
+          method: "POST",
+          body: JSON.stringify({
+            name: newOwnerNameInEdit.trim(),
+            whatsapp: newOwnerWhatsappInEdit.trim(),
+            address: "",
+            notes: "",
+            partnerType: "titipan_bagihasil",
+          }),
+        });
+        targetInvestorId = created.investor.id;
+        targetOwnerName = created.investor.name;
+      }
+
+      const isMoved = targetInvestorId !== editingRow.investorId;
+
       await requestJson(`/api/investments/${editingRow.investmentId}`, {
         method: "PATCH",
         body: JSON.stringify({
-          investorId: editInvestorId || editingRow.investorId,
+          investorId: targetInvestorId,
           productName: cleanName,
           unitCost: cost,
           sellPrice: sell,
@@ -675,13 +715,51 @@ export function BagiHasilClient() {
           unitCount,
         }),
       });
-      toast.success("Data barang titipan berhasil diperbarui.");
+      toast.success(
+        isMoved
+          ? `Produk berhasil dipindahkan ke ${targetOwnerName} & diperbarui.`
+          : "Data barang titipan berhasil diperbarui."
+      );
       setEditingRow(null);
+      setNewOwnerNameInEdit("");
+      setNewOwnerWhatsappInEdit("");
       await fetchAllData(true);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Gagal memperbarui barang titipan.");
     } finally {
       setIsSavingEdit(false);
+    }
+  }
+
+  async function handleCreateStandaloneOwner(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const cleanName = addOwnerName.trim();
+    if (!cleanName) {
+      toast.error("Nama penitip wajib diisi.");
+      return;
+    }
+    setIsSavingNewOwner(true);
+    try {
+      await requestJson<{ investor: InvestorOption }>("/api/investors", {
+        method: "POST",
+        body: JSON.stringify({
+          name: cleanName,
+          whatsapp: addOwnerWhatsapp.trim(),
+          address: "",
+          notes: addOwnerNotes.trim(),
+          partnerType: "titipan_bagihasil",
+        }),
+      });
+      toast.success(`Penitip baru "${cleanName}" berhasil ditambahkan.`);
+      setAddOwnerDialogOpen(false);
+      setAddOwnerName("");
+      setAddOwnerWhatsapp("");
+      setAddOwnerNotes("");
+      await fetchAllData(true);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Gagal menambahkan penitip baru.");
+    } finally {
+      setIsSavingNewOwner(false);
     }
   }
 
@@ -728,6 +806,26 @@ export function BagiHasilClient() {
   const editMarginPerUnit =
     (Number(editSellPrice) || 0) - (Number(editUnitCost) || 0);
 
+  const sortedInvestors = useMemo(
+    () => [...investors].sort((a, b) => a.name.localeCompare(b.name, "id")),
+    [investors]
+  );
+
+  const isCreatingNewOwnerInEdit = editInvestorId === "__new__";
+  const isMovingProductInEdit = Boolean(
+    editingRow &&
+      (isCreatingNewOwnerInEdit ||
+        (editInvestorId && editInvestorId !== editingRow.investorId))
+  );
+  const selectedEditOwnerLabel = isCreatingNewOwnerInEdit
+    ? "+ Tambah Pemilik / Penitip Baru"
+    : investors.find((i) => i.id === editInvestorId)?.name ||
+      (editInvestorId === editingRow?.investorId ? editingRow?.investorName : "") ||
+      "Pilih pemilik titipan";
+  const destinationOwnerName = isCreatingNewOwnerInEdit
+    ? newOwnerNameInEdit.trim() || "Penitip Baru"
+    : investors.find((i) => i.id === editInvestorId)?.name || "Penitip Tujuan";
+
   return (
     <div className="space-y-5">
       {/* Header Card */}
@@ -753,8 +851,8 @@ export function BagiHasilClient() {
             </CardDescription>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="grid gap-1 min-w-[170px]">
+          <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border/60 bg-muted/35 p-1.5">
+            <div className="min-w-[165px] flex-1 sm:flex-initial">
               <Select
                 value={period}
                 onValueChange={(value) => {
@@ -765,8 +863,8 @@ export function BagiHasilClient() {
                   setSavedRows([]);
                 }}
               >
-                <SelectTrigger id="period-month" className="h-10 rounded-full bg-background/80 border-border/80 text-xs sm:text-sm font-medium px-4">
-                  <SelectValue placeholder="Pilih bulan" />
+                <SelectTrigger id="period-month" className="h-9 w-full rounded-xl bg-background border-border/80 text-xs sm:text-sm font-medium px-3.5">
+                  <SelectValue>{selectedMonthLabel}</SelectValue>
                 </SelectTrigger>
                 <SelectContent
                   align="start"
@@ -786,7 +884,7 @@ export function BagiHasilClient() {
 
             <Button
               variant="outline"
-              className="h-10 rounded-full border-border/80 bg-background/80 hover:bg-muted font-medium text-xs sm:text-sm px-4 gap-1.5 cursor-pointer shadow-2xs"
+              className="h-9 rounded-xl border-border/80 bg-background hover:bg-muted font-medium text-xs sm:text-sm px-3.5 gap-1.5 cursor-pointer"
               onClick={() => void handleManualRefresh()}
               disabled={isLoading || isRefreshing}
             >
@@ -794,9 +892,18 @@ export function BagiHasilClient() {
               <span>Segarkan</span>
             </Button>
 
+            <Button
+              variant="outline"
+              className="h-9 rounded-xl border-primary/40 bg-primary/8 text-primary hover:bg-primary/15 font-semibold text-xs sm:text-sm px-3.5 gap-1.5 cursor-pointer"
+              onClick={() => setAddOwnerDialogOpen(true)}
+            >
+              <UserPlus className="size-3.5" />
+              <span>Penitip Baru</span>
+            </Button>
+
             {calculation && !hasSavedDraft && (
               <Button
-                className="h-10 rounded-full gap-1.5 px-5 bg-primary text-primary-foreground hover:bg-primary/90 font-semibold text-xs sm:text-sm shadow-xs cursor-pointer"
+                className="h-9 rounded-xl gap-1.5 px-4 bg-primary text-primary-foreground hover:bg-primary/90 font-semibold text-xs sm:text-sm shadow-xs cursor-pointer"
                 onClick={() => void handleSaveDraft()}
                 disabled={isSaving}
               >
@@ -969,7 +1076,7 @@ export function BagiHasilClient() {
               <button
                 type="button"
                 className={cn(
-                  "inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer border",
+                  "inline-flex h-9 items-center gap-1.5 px-3.5 rounded-full text-xs font-medium transition-colors cursor-pointer border",
                   filterTab === "all"
                     ? "border-primary bg-primary text-primary-foreground font-semibold shadow-xs"
                     : "border-border/60 bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -988,7 +1095,7 @@ export function BagiHasilClient() {
               <button
                 type="button"
                 className={cn(
-                  "inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer border",
+                  "inline-flex h-9 items-center gap-1.5 px-3.5 rounded-full text-xs font-medium transition-colors cursor-pointer border",
                   filterTab === "titip_jual"
                     ? "border-primary bg-primary text-primary-foreground font-semibold shadow-xs"
                     : "border-border/60 bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -1008,7 +1115,7 @@ export function BagiHasilClient() {
               <button
                 type="button"
                 className={cn(
-                  "inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer border",
+                  "inline-flex h-9 items-center gap-1.5 px-3.5 rounded-full text-xs font-medium transition-colors cursor-pointer border",
                   filterTab === "titip_modal"
                     ? "border-primary bg-primary text-primary-foreground font-semibold shadow-xs"
                     : "border-border/60 bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -1029,7 +1136,7 @@ export function BagiHasilClient() {
                 type="button"
                 onClick={() => setSoldOnly((v) => !v)}
                 className={cn(
-                  "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer border",
+                  "inline-flex h-9 items-center gap-1.5 px-3.5 rounded-full text-xs font-semibold transition-colors cursor-pointer border",
                   soldOnly
                     ? "border-emerald-600 bg-emerald-600 text-white"
                     : "border-border/60 bg-background/70 text-muted-foreground hover:text-foreground"
@@ -1204,11 +1311,13 @@ export function BagiHasilClient() {
               {/* Grouped Consignment Owner Cards */}
               {groupedConsignmentOwners.length > 0 ? (
                 <div className="space-y-3">
-                  {groupedConsignmentOwners.map((group) => {
+                  {groupedConsignmentOwners.map((group, groupIndex) => {
                     const isExpanded =
                       expandedOwners[group.investorId] !== undefined
                         ? expandedOwners[group.investorId]
-                        : searchQuery.trim().length > 0 || group.totalSold > 0;
+                        : searchQuery.trim().length > 0
+                          ? true
+                          : groupIndex === 0;
                     const isRenaming = renamingOwnerId === group.investorId;
 
                     return (
@@ -1217,7 +1326,21 @@ export function BagiHasilClient() {
                         className="rounded-[22px] border border-border/80 bg-card/90 shadow-xs overflow-hidden"
                       >
                         {/* Owner Header */}
-                        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 p-4 bg-muted/25">
+                        <div
+                          onClick={(e) => {
+                            if (isRenaming) return;
+                            const target = e.target as HTMLElement;
+                            if (target.closest("button") || target.closest("input")) return;
+                            setExpandedOwners((prev) => ({
+                              ...prev,
+                              [group.investorId]: !isExpanded,
+                            }));
+                          }}
+                          className={cn(
+                            "flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 p-4 bg-muted/25",
+                            !isRenaming && "cursor-pointer hover:bg-muted/40 transition-colors"
+                          )}
+                        >
                           <div className="flex items-center gap-2.5 min-w-0">
                             <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/12 text-primary">
                               <Package className="size-4" />
@@ -1435,7 +1558,11 @@ export function BagiHasilClient() {
       <Dialog
         open={Boolean(editingRow)}
         onOpenChange={(open) => {
-          if (!open) setEditingRow(null);
+          if (!open) {
+            setEditingRow(null);
+            setNewOwnerNameInEdit("");
+            setNewOwnerWhatsappInEdit("");
+          }
         }}
       >
         <DialogContent className="sm:max-w-lg rounded-2xl border border-border bg-card p-5 shadow-2xl">
@@ -1449,25 +1576,106 @@ export function BagiHasilClient() {
           </DialogHeader>
 
           <div className="space-y-3.5 py-2">
+            {editingRow ? (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-border/70 bg-muted/35 px-3 py-2 text-xs">
+                <span className="text-muted-foreground">Pemilik saat ini:</span>
+                <span className="font-bold text-foreground truncate">
+                  {editingRow.investorName ?? editingRow.investorId}
+                </span>
+              </div>
+            ) : null}
+
             <div className="space-y-1.5">
-              <Label htmlFor="edit-owner" className="text-xs font-semibold">
-                Pemilik / Penitip
-              </Label>
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="edit-owner" className="text-xs font-semibold">
+                  Pindahkan / Ubah Pemilik Penitip
+                </Label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isCreatingNewOwnerInEdit) {
+                      setEditInvestorId(editingRow?.investorId ?? "");
+                      setNewOwnerNameInEdit("");
+                      setNewOwnerWhatsappInEdit("");
+                    } else {
+                      setEditInvestorId("__new__");
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 rounded-full border border-primary/35 bg-primary/8 px-2.5 py-0.5 text-[11px] font-semibold text-primary hover:bg-primary/15 transition-colors cursor-pointer"
+                >
+                  <UserPlus className="size-3" />
+                  <span>{isCreatingNewOwnerInEdit ? "Pilih yang Ada" : "+ Penitip Baru"}</span>
+                </button>
+              </div>
               <Select
                 value={editInvestorId}
-                onValueChange={(val) => setEditInvestorId(val || "")}
+                onValueChange={(val) => {
+                  const next = val || "";
+                  setEditInvestorId(next);
+                  if (next !== "__new__") {
+                    setNewOwnerNameInEdit("");
+                    setNewOwnerWhatsappInEdit("");
+                  }
+                }}
               >
-                <SelectTrigger id="edit-owner" className="h-10 w-full rounded-xl">
-                  <SelectValue placeholder="Pilih pemilik titipan" />
+                <SelectTrigger id="edit-owner" className="h-10 w-full rounded-xl bg-background">
+                  <SelectValue>{selectedEditOwnerLabel}</SelectValue>
                 </SelectTrigger>
-                <SelectContent className="max-h-60 rounded-xl z-[120]">
-                  {investors.map((inv) => (
+                <SelectContent className="max-h-64 rounded-xl z-[120]">
+                  <SelectItem
+                    value="__new__"
+                    className="font-semibold text-primary border-b border-border/50 mb-1"
+                  >
+                    + Tambah Pemilik / Penitip Baru
+                  </SelectItem>
+                  {sortedInvestors.map((inv) => (
                     <SelectItem key={inv.id} value={inv.id}>
-                      {inv.name}
+                      {inv.id === editingRow?.investorId ? `${inv.name} (Saat ini)` : inv.name}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+
+              {isCreatingNewOwnerInEdit ? (
+                <div className="space-y-2.5 rounded-xl border border-primary/30 bg-primary/6 p-3 mt-2">
+                  <p className="text-[11px] font-semibold text-primary">
+                    Buat Penitip Baru &amp; Pindahkan Produk Ini
+                  </p>
+                  <div className="space-y-1">
+                    <Label htmlFor="new-owner-name-edit" className="text-[11px] font-medium">
+                      Nama Pemilik / Penitip Baru *
+                    </Label>
+                    <Input
+                      id="new-owner-name-edit"
+                      value={newOwnerNameInEdit}
+                      onChange={(e) => setNewOwnerNameInEdit(e.target.value)}
+                      placeholder="Contoh: Ibu Ani / Snack Berkah"
+                      className="h-9 rounded-lg bg-background text-sm"
+                      autoFocus
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="new-owner-wa-edit" className="text-[11px] font-medium text-muted-foreground">
+                      No. WhatsApp (Opsional)
+                    </Label>
+                    <Input
+                      id="new-owner-wa-edit"
+                      value={newOwnerWhatsappInEdit}
+                      onChange={(e) => setNewOwnerWhatsappInEdit(e.target.value)}
+                      placeholder="08xxxxxxxxxx"
+                      className="h-9 rounded-lg bg-background text-sm"
+                    />
+                  </div>
+                </div>
+              ) : null}
+
+              {isMovingProductInEdit && editingRow ? (
+                <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
+                  Produk akan dipindahkan:{" "}
+                  <strong>{editingRow.investorName ?? editingRow.investorId}</strong> →{" "}
+                  <strong>{destinationOwnerName}</strong>
+                </div>
+              ) : null}
             </div>
 
             <div className="space-y-1.5">
@@ -1574,7 +1782,11 @@ export function BagiHasilClient() {
                 type="button"
                 variant="outline"
                 className="rounded-xl h-9 text-xs sm:text-sm"
-                onClick={() => setEditingRow(null)}
+                onClick={() => {
+                  setEditingRow(null);
+                  setNewOwnerNameInEdit("");
+                  setNewOwnerWhatsappInEdit("");
+                }}
               >
                 Batal
               </Button>
@@ -1585,10 +1797,98 @@ export function BagiHasilClient() {
                 onClick={() => void handleSaveEdit()}
               >
                 {isSavingEdit ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
-                Simpan Perubahan
+                {isMovingProductInEdit ? "Pindahkan & Simpan" : "Simpan Perubahan"}
               </Button>
             </div>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Standalone Tambah Penitip Baru Dialog */}
+      <Dialog
+        open={addOwnerDialogOpen}
+        onOpenChange={(open) => {
+          setAddOwnerDialogOpen(open);
+          if (!open && !isSavingNewOwner) {
+            setAddOwnerName("");
+            setAddOwnerWhatsapp("");
+            setAddOwnerNotes("");
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md rounded-2xl border border-border bg-card p-5 shadow-2xl">
+          <DialogHeader className="text-left">
+            <DialogTitle className="font-heading text-xl font-bold flex items-center gap-2">
+              <UserPlus className="size-5 text-primary" />
+              <span>Tambah Penitip Baru</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Daftarkan pemilik barang titipan baru agar langsung bisa dipilih saat mengelompokkan atau memindahkan produk.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={(e) => void handleCreateStandaloneOwner(e)} className="space-y-3.5 py-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="standalone-owner-name" className="text-xs font-semibold">
+                Nama Pemilik / Penitip *
+              </Label>
+              <Input
+                id="standalone-owner-name"
+                value={addOwnerName}
+                onChange={(e) => setAddOwnerName(e.target.value)}
+                placeholder="Contoh: Ibu Ani / Snack Berkah"
+                className="h-10 rounded-xl"
+                required
+                autoFocus
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="standalone-owner-wa" className="text-xs font-semibold">
+                No. WhatsApp (Opsional)
+              </Label>
+              <Input
+                id="standalone-owner-wa"
+                value={addOwnerWhatsapp}
+                onChange={(e) => setAddOwnerWhatsapp(e.target.value)}
+                placeholder="08xxxxxxxxxx"
+                className="h-10 rounded-xl"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="standalone-owner-notes" className="text-xs font-semibold">
+                Catatan (Opsional)
+              </Label>
+              <Input
+                id="standalone-owner-notes"
+                value={addOwnerNotes}
+                onChange={(e) => setAddOwnerNotes(e.target.value)}
+                placeholder="Contoh: Setoran setiap hari Minggu"
+                className="h-10 rounded-xl"
+              />
+            </div>
+
+            <DialogFooter className="pt-3 border-t border-border/60 gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="rounded-xl h-9 text-xs sm:text-sm"
+                onClick={() => setAddOwnerDialogOpen(false)}
+                disabled={isSavingNewOwner}
+              >
+                Batal
+              </Button>
+              <Button
+                type="submit"
+                className="rounded-xl h-9 text-xs sm:text-sm font-semibold gap-1.5"
+                disabled={isSavingNewOwner}
+              >
+                {isSavingNewOwner ? <Loader2 className="size-3.5 animate-spin" /> : <UserPlus className="size-3.5" />}
+                <span>{isSavingNewOwner ? "Menyimpan..." : "Simpan Penitip"}</span>
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
     </div>

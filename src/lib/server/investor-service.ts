@@ -379,82 +379,143 @@ export async function listInvestors(
   const currentMonth = Number(formatInTimeZone(new Date(), JAKARTA_TIME_ZONE, "M"));
   const monthRange = getJakartaMonthRange(currentYear, currentMonth);
 
-  const result = await pool.query<{
-    id: string;
-    name: string;
-    whatsapp: string;
-    address: string;
-    notes: string;
-    partnerType: string;
-    isActive: number;
-    createdAt: string;
-    updatedAt: string;
-    investmentCount: number;
-    totalModal: number;
-    totalModalUang: number;
-    totalModalBarang: number;
-    payoutCountThisMonth: number;
-    payoutAmountThisMonth: number;
-  }>(
-    `
-      select
-        inv.id,
-        inv.name,
-        inv.whatsapp,
-        inv.address,
-        inv.notes,
-        inv.partner_type as "partnerType",
-        inv.is_active as "isActive",
-        inv.created_at as "createdAt",
-        inv.updated_at as "updatedAt",
-        coalesce(summary.investment_count, 0)::int as "investmentCount",
-        coalesce(summary.total_modal, 0)::int as "totalModal",
-        coalesce(summary.total_modal_uang, 0)::int as "totalModalUang",
-        coalesce(summary.total_modal_barang, 0)::int as "totalModalBarang",
-        coalesce(payouts.payout_count_this_month, 0)::int as "payoutCountThisMonth",
-        coalesce(payouts.payout_amount_this_month, 0)::int as "payoutAmountThisMonth"
-      from investors inv
-      left join (
+  const [result, itemsResult] = await Promise.all([
+    pool.query<{
+      id: string;
+      name: string;
+      whatsapp: string;
+      address: string;
+      notes: string;
+      partnerType: string;
+      isActive: number;
+      createdAt: string;
+      updatedAt: string;
+      investmentCount: number;
+      totalModal: number;
+      totalModalUang: number;
+      totalModalBarang: number;
+      payoutCountThisMonth: number;
+      payoutAmountThisMonth: number;
+    }>(
+      `
         select
-          i.investor_id,
-          count(*)::int as investment_count,
-          coalesce(sum(case
-            when i.type = 'uang' then i.amount
-            when i.type = 'barang_titip_jual' then i.unit_count * i.unit_cost
-            else 0
-          end), 0)::int as total_modal,
-          coalesce(sum(case when i.type = 'uang' then i.amount else 0 end), 0)::int as total_modal_uang,
-          coalesce(sum(case
-            when i.type = 'barang_titip_jual' then i.unit_count * i.unit_cost
-            else 0
-          end), 0)::int as total_modal_barang
+          inv.id,
+          inv.name,
+          inv.whatsapp,
+          inv.address,
+          inv.notes,
+          inv.partner_type as "partnerType",
+          inv.is_active as "isActive",
+          inv.created_at as "createdAt",
+          inv.updated_at as "updatedAt",
+          coalesce(summary.investment_count, 0)::int as "investmentCount",
+          coalesce(summary.total_modal, 0)::int as "totalModal",
+          coalesce(summary.total_modal_uang, 0)::int as "totalModalUang",
+          coalesce(summary.total_modal_barang, 0)::int as "totalModalBarang",
+          coalesce(payouts.payout_count_this_month, 0)::int as "payoutCountThisMonth",
+          coalesce(payouts.payout_amount_this_month, 0)::int as "payoutAmountThisMonth"
+        from investors inv
+        left join (
+          select
+            i.investor_id,
+            count(*)::int as investment_count,
+            coalesce(sum(case
+              when i.type = 'uang' then i.amount
+              when i.type = 'barang_titip_jual' then i.unit_count * i.unit_cost
+              else 0
+            end), 0)::int as total_modal,
+            coalesce(sum(case when i.type = 'uang' then i.amount else 0 end), 0)::int as total_modal_uang,
+            coalesce(sum(case
+              when i.type = 'barang_titip_jual' then i.unit_count * i.unit_cost
+              else 0
+            end), 0)::int as total_modal_barang
+          from investments i
+          where i.workspace_owner_id = $1
+            and i.is_active = 1
+          group by i.investor_id
+        ) summary on summary.investor_id = inv.id
+        left join (
+          select
+            p.investor_id,
+            count(*)::int as payout_count_this_month,
+            coalesce(sum(p.amount), 0)::int as payout_amount_this_month
+          from investor_payouts p
+          where p.workspace_owner_id = $1
+            and p.period_end >= $2::timestamptz
+            and p.period_end < $3::timestamptz
+          group by p.investor_id
+        ) payouts on payouts.investor_id = inv.id
+        where inv.workspace_owner_id = $1
+        ${statusWhere}
+        ${options.partnerType ? "and inv.partner_type = $4" : ""}
+        order by inv.created_at desc
+      `,
+      options.partnerType
+        ? [workspaceOwnerId, monthRange.start, monthRange.end, options.partnerType]
+        : [workspaceOwnerId, monthRange.start, monthRange.end]
+    ),
+    pool.query<{
+      investmentId: string;
+      investorId: string;
+      productId: string | null;
+      productName: string;
+      unitCost: number;
+      sellPrice: number;
+      stock: number;
+      unitCount: number;
+    }>(
+      `
+        select
+          i.id as "investmentId",
+          i.investor_id as "investorId",
+          i.product_id as "productId",
+          coalesce(p.name, 'Produk Titipan') as "productName",
+          coalesce(i.unit_cost, 0)::int as "unitCost",
+          coalesce(p.sell_price, i.unit_cost, 0)::int as "sellPrice",
+          coalesce(p.stock, 0)::int as "stock",
+          coalesce(i.unit_count, 0)::int as "unitCount"
         from investments i
+        left join products p on p.id = i.product_id and p.user_id = $1
         where i.workspace_owner_id = $1
           and i.is_active = 1
-        group by i.investor_id
-      ) summary on summary.investor_id = inv.id
-      left join (
-        select
-          p.investor_id,
-          count(*)::int as payout_count_this_month,
-          coalesce(sum(p.amount), 0)::int as payout_amount_this_month
-        from investor_payouts p
-        where p.workspace_owner_id = $1
-          and p.period_end >= $2::timestamptz
-          and p.period_end < $3::timestamptz
-        group by p.investor_id
-      ) payouts on payouts.investor_id = inv.id
-      where inv.workspace_owner_id = $1
-      ${statusWhere}
-      ${options.partnerType ? "and inv.partner_type = $4" : ""}
-      order by inv.created_at desc
-    `,
-    options.partnerType
-      ? [workspaceOwnerId, monthRange.start, monthRange.end, options.partnerType]
-      : [workspaceOwnerId, monthRange.start, monthRange.end]
-  );
+          and i.type = 'barang_titip_jual'
+        order by coalesce(p.name, '') asc
+      `,
+      [workspaceOwnerId]
+    ),
+  ]);
 
-  return result.rows;
+  const itemsByInvestor = new Map<
+    string,
+    Array<{
+      investmentId: string;
+      productId: string | null;
+      productName: string;
+      unitCost: number;
+      sellPrice: number;
+      stock: number;
+      unitCount: number;
+    }>
+  >();
+
+  for (const item of itemsResult.rows) {
+    const list = itemsByInvestor.get(item.investorId) ?? [];
+    list.push({
+      investmentId: item.investmentId,
+      productId: item.productId,
+      productName: item.productName,
+      unitCost: item.unitCost,
+      sellPrice: item.sellPrice,
+      stock: item.stock,
+      unitCount: item.unitCount,
+    });
+    itemsByInvestor.set(item.investorId, list);
+  }
+
+  return result.rows.map((row) => ({
+    ...row,
+    consignmentItems: itemsByInvestor.get(row.id) ?? [],
+  }));
 }
 
 export async function getInvestor(workspaceOwnerId: string, id: string) {

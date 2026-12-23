@@ -1,13 +1,32 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { ArrowRight, BadgeDollarSign, Check, WalletCards } from "lucide-react";
+import {
+  ArrowRight,
+  BadgeDollarSign,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Package,
+  WalletCards,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { InvestorDeactivateButton, InvestorDeleteButton } from "@/components/tokomu/investor-actions";
 import { Button } from "@/components/ui/button";
 import { formatCurrency } from "@/lib/format";
 import { cn } from "@/lib/utils";
+
+export type InvestorConsignmentItem = {
+  investmentId: string;
+  productId: string | null;
+  productName: string;
+  unitCost: number;
+  sellPrice: number;
+  stock: number;
+  unitCount: number;
+};
 
 export type InvestorSummary = {
   id: string;
@@ -23,6 +42,7 @@ export type InvestorSummary = {
   totalModalBarang: number;
   payoutCountThisMonth: number;
   payoutAmountThisMonth: number;
+  consignmentItems?: InvestorConsignmentItem[];
 };
 
 export function InvestorCard({
@@ -38,6 +58,13 @@ export function InvestorCard({
   selectable?: boolean;
   selected?: boolean;
 }>) {
+  const [showItems, setShowItems] = useState(false);
+  const items = investor.consignmentItems ?? [];
+  const hasConsignmentSection =
+    investor.partnerType === "titipan_bagihasil" ||
+    investor.partnerType === "sales_harian" ||
+    items.length > 0;
+
   return (
     <Card
       className={cn(
@@ -105,6 +132,69 @@ export function InvestorCard({
           <p>{investor.investmentCount} investasi aktif</p>
           <p className="mt-1 line-clamp-2">{investor.notes || investor.address || "Belum ada catatan."}</p>
         </div>
+
+        {/* Inline Scrollable Consignment Items */}
+        {hasConsignmentSection && showItems ? (
+          <div className="overflow-hidden rounded-2xl border border-border/70 bg-background/75">
+            <div className="sticky top-0 flex items-center justify-between border-b border-border/60 bg-muted/50 px-3.5 py-2 text-xs font-semibold text-foreground">
+              <span className="flex items-center gap-1.5">
+                <Package className="size-3.5 text-primary" />
+                Daftar Barang Titipan
+              </span>
+              <span className="rounded-full bg-background px-2 py-0.5 text-[11px] font-bold text-muted-foreground">
+                {items.length} produk
+              </span>
+            </div>
+            {items.length > 0 ? (
+              <div className="max-h-56 divide-y divide-border/50 overflow-y-auto">
+                {items.map((item) => {
+                  const margin = item.sellPrice - item.unitCost;
+                  return (
+                    <div
+                      key={item.investmentId}
+                      className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs hover:bg-muted/30 transition-colors"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-semibold text-foreground">
+                          {item.productName}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
+                          Titip {formatCurrency(item.unitCost)} • Jual {formatCurrency(item.sellPrice)}{" "}
+                          <span
+                            className={cn(
+                              "font-semibold",
+                              margin >= 0
+                                ? "text-emerald-700 dark:text-emerald-400"
+                                : "text-destructive"
+                            )}
+                          >
+                            ({margin >= 0 ? "+" : ""}{formatCurrency(margin)}/pcs)
+                          </span>
+                        </p>
+                      </div>
+                      <span
+                        className={cn(
+                          "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums",
+                          item.stock <= 0
+                            ? "bg-destructive/15 text-destructive"
+                            : item.stock <= 5
+                              ? "bg-amber-500/15 text-amber-800 dark:text-amber-300"
+                              : "bg-muted text-foreground"
+                        )}
+                      >
+                        Stok {item.stock}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="px-3.5 py-4 text-center text-xs text-muted-foreground">
+                Belum ada barang titipan terdaftar untuk mitra ini.
+              </p>
+            )}
+          </div>
+        ) : null}
       </CardContent>
       <CardFooter className="flex flex-wrap justify-end gap-2">
         {investor.isActive === 1 ? (
@@ -112,6 +202,21 @@ export function InvestorCard({
         ) : (
           <InvestorDeleteButton investorId={investor.id} investorName={investor.name} onDeleted={onDeleted} />
         )}
+        {hasConsignmentSection ? (
+          <Button
+            type="button"
+            variant={showItems ? "secondary" : "outline"}
+            className="rounded-full gap-1.5 cursor-pointer"
+            onClick={() => setShowItems((prev) => !prev)}
+          >
+            <Package className="size-4" />
+            <span>{showItems ? "Tutup Barang" : "Lihat Barang"}</span>
+            <span className="rounded-full bg-background/80 px-1.5 py-0.5 text-[10px] font-bold leading-none text-foreground">
+              {items.length}
+            </span>
+            {showItems ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+          </Button>
+        ) : null}
         <Button
           render={<Link href={`/investor/${investor.id}`} />}
           nativeButton={false}

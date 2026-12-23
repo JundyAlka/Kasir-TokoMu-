@@ -98,7 +98,20 @@ export function InvestorFormDialog() {
             <div className="grid gap-2">
               <Label>Jenis mitra</Label>
               <Select value={draft.partnerType} onValueChange={(partnerType) => setDraft((current) => ({ ...current, partnerType: partnerType ?? "investor_uang" }))}>
-                <SelectTrigger className="h-11 rounded-2xl"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="investor_uang">Investor uang</SelectItem><SelectItem value="titipan_bagihasil">Titipan bagi hasil</SelectItem><SelectItem value="sales_harian">Sales harian</SelectItem></SelectContent>
+                <SelectTrigger className="h-11 rounded-2xl">
+                  <SelectValue>
+                    {draft.partnerType === "titipan_bagihasil"
+                      ? "Titipan bagi hasil"
+                      : draft.partnerType === "sales_harian"
+                        ? "Sales harian"
+                        : "Investor uang"}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="investor_uang">Investor uang</SelectItem>
+                  <SelectItem value="titipan_bagihasil">Titipan bagi hasil</SelectItem>
+                  <SelectItem value="sales_harian">Sales harian</SelectItem>
+                </SelectContent>
               </Select>
             </div>
             <div className="grid gap-2">
