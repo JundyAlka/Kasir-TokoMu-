@@ -1099,8 +1099,8 @@ export function BagiHasilClient() {
 
       {/* Main Section: Switch Tabs & Visualization */}
       <Card className="rounded-[26px] border border-border/70 bg-card/85 shadow-xs overflow-hidden">
-        <CardHeader className="flex flex-col gap-4 border-b border-border/40 pb-5">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <CardHeader className="flex flex-col gap-3 border-b border-border/40 pb-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
             <div className="flex items-center gap-2">
               <div className="flex size-8 items-center justify-center rounded-xl bg-primary/10 text-primary shrink-0">
                 <WalletCards className="size-4" />
@@ -1117,7 +1117,7 @@ export function BagiHasilClient() {
                 <button
                   type="button"
                   className={cn(
-                    "px-3 py-1.5 rounded-full font-semibold transition-colors cursor-pointer",
+                    "px-3 py-1 rounded-full font-semibold transition-colors cursor-pointer",
                     viewSource === "live"
                       ? "bg-card text-foreground shadow-xs"
                       : "text-muted-foreground hover:text-foreground"
@@ -1129,7 +1129,7 @@ export function BagiHasilClient() {
                 <button
                   type="button"
                   className={cn(
-                    "px-3 py-1.5 rounded-full font-semibold transition-colors cursor-pointer",
+                    "px-3 py-1 rounded-full font-semibold transition-colors cursor-pointer",
                     viewSource === "draft"
                       ? "bg-card text-foreground shadow-xs"
                       : "text-muted-foreground hover:text-foreground"
@@ -1142,13 +1142,13 @@ export function BagiHasilClient() {
             )}
           </div>
 
-          {/* Filtering + Search Bar */}
-          <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3 pt-1">
-            <div className="flex flex-wrap items-center gap-2">
+          {/* Filtering + Search + Sort + Layout in one compact row */}
+          <div className="flex items-center justify-between gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <div className="flex shrink-0 items-center gap-1.5">
               <button
                 type="button"
                 className={cn(
-                  "inline-flex h-9 items-center gap-1.5 px-3.5 rounded-full text-xs font-medium transition-colors cursor-pointer border",
+                  "inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 text-[11px] font-medium transition-colors cursor-pointer",
                   filterTab === "all"
                     ? "border-primary bg-primary text-primary-foreground font-semibold shadow-xs"
                     : "border-border/60 bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -1157,7 +1157,7 @@ export function BagiHasilClient() {
               >
                 <span>Semua</span>
                 <span className={cn(
-                  "rounded-full px-1.5 py-0.2 text-[10px] font-bold",
+                  "rounded-full px-1.5 text-[10px] font-bold leading-4",
                   filterTab === "all" ? "bg-white text-primary font-extrabold" : "bg-background text-muted-foreground"
                 )}>
                   {rawVisibleRows.length}
@@ -1167,17 +1167,17 @@ export function BagiHasilClient() {
               <button
                 type="button"
                 className={cn(
-                  "inline-flex h-9 items-center gap-1.5 px-3.5 rounded-full text-xs font-medium transition-colors cursor-pointer border",
+                  "inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 text-[11px] font-medium transition-colors cursor-pointer",
                   filterTab === "titip_jual"
                     ? "border-primary bg-primary text-primary-foreground font-semibold shadow-xs"
                     : "border-border/60 bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground"
                 )}
                 onClick={() => setFilterTab("titip_jual")}
               >
-                <Package className="size-3.5" />
-                <span>Barang Titipan</span>
+                <Package className="size-3" />
+                <span>Titipan</span>
                 <span className={cn(
-                  "rounded-full px-1.5 py-0.2 text-[10px] font-bold",
+                  "rounded-full px-1.5 text-[10px] font-bold leading-4",
                   filterTab === "titip_jual" ? "bg-white text-primary font-extrabold" : "bg-background text-muted-foreground"
                 )}>
                   {titipJualCount}
@@ -1187,17 +1187,17 @@ export function BagiHasilClient() {
               <button
                 type="button"
                 className={cn(
-                  "inline-flex h-9 items-center gap-1.5 px-3.5 rounded-full text-xs font-medium transition-colors cursor-pointer border",
+                  "inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 text-[11px] font-medium transition-colors cursor-pointer",
                   filterTab === "titip_modal"
                     ? "border-primary bg-primary text-primary-foreground font-semibold shadow-xs"
                     : "border-border/60 bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground"
                 )}
                 onClick={() => setFilterTab("titip_modal")}
               >
-                <Coins className="size-3.5" />
-                <span>Titip Modal</span>
+                <Coins className="size-3" />
+                <span>Modal</span>
                 <span className={cn(
-                  "rounded-full px-1.5 py-0.2 text-[10px] font-bold",
+                  "rounded-full px-1.5 text-[10px] font-bold leading-4",
                   filterTab === "titip_modal" ? "bg-white text-primary font-extrabold" : "bg-background text-muted-foreground"
                 )}>
                   {titipModalCount}
@@ -1208,47 +1208,47 @@ export function BagiHasilClient() {
                 type="button"
                 onClick={() => setSoldOnly((v) => !v)}
                 className={cn(
-                  "inline-flex h-9 items-center gap-1.5 px-3.5 rounded-full text-xs font-semibold transition-colors cursor-pointer border",
+                  "inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 text-[11px] font-semibold transition-colors cursor-pointer",
                   soldOnly
                     ? "border-emerald-600 bg-emerald-600 text-white"
                     : "border-border/60 bg-background/70 text-muted-foreground hover:text-foreground"
                 )}
               >
-                <Check className="size-3.5" />
-                <span>Hanya yang Terjual</span>
+                <Check className="size-3" />
+                <span>Terjual</span>
               </button>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative min-w-[210px] flex-1 sm:flex-initial">
-                <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
+            <div className="flex shrink-0 items-center gap-1.5">
+              <div className="relative w-[150px] xl:w-[190px]">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
                 <Input
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Cari penitip atau produk..."
-                  className="h-9 rounded-full pl-8 pr-7 text-xs bg-background/80"
+                  placeholder="Cari penitip / produk..."
+                  className="h-8 rounded-full pl-8 pr-6 text-xs bg-background/80"
                 />
                 {searchQuery ? (
                   <button
                     type="button"
                     onClick={() => setSearchQuery("")}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
                     aria-label="Hapus pencarian"
                   >
-                    <X className="size-3.5" />
+                    <X className="size-3" />
                   </button>
                 ) : null}
               </div>
 
-              <div className="flex items-center gap-1.5">
-                <ArrowUpDown className="size-3.5 text-muted-foreground hidden sm:inline shrink-0" />
+              <div className="flex items-center gap-1 shrink-0">
                 <Select
                   value={sortBy}
                   onValueChange={(val) =>
                     setSortBy((val as typeof sortBy) || "sales_desc")
                   }
                 >
-                  <SelectTrigger className="h-9 w-[180px] rounded-full bg-background/80 text-xs font-medium px-3">
+                  <SelectTrigger className="h-8 w-[150px] xl:w-[168px] rounded-full bg-background/80 text-[11px] font-medium px-2.5 gap-1">
+                    <ArrowUpDown className="size-3 shrink-0 text-muted-foreground" />
                     <SelectValue>{sortLabels[sortBy]}</SelectValue>
                   </SelectTrigger>
                   <SelectContent className="rounded-xl z-[100]">
@@ -1261,31 +1261,31 @@ export function BagiHasilClient() {
                 </Select>
               </div>
 
-              <div className="inline-flex items-center p-1 rounded-full border border-border/60 bg-muted/50 gap-1">
+              <div className="inline-flex h-8 shrink-0 items-center rounded-full border border-border/60 bg-muted/50 p-0.5 gap-0.5">
                 <button
                   type="button"
                   className={cn(
-                    "flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer",
+                    "flex h-7 items-center gap-1 whitespace-nowrap px-2.5 rounded-full text-[11px] font-medium transition-colors cursor-pointer",
                     layoutMode === "cards"
                       ? "bg-card text-foreground shadow-xs font-semibold"
                       : "text-muted-foreground hover:text-foreground"
                   )}
                   onClick={() => setLayoutMode("cards")}
                 >
-                  <LayoutGrid className="size-3.5" />
+                  <LayoutGrid className="size-3" />
                   <span>Per Pemilik</span>
                 </button>
                 <button
                   type="button"
                   className={cn(
-                    "flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer",
+                    "flex h-7 items-center gap-1 whitespace-nowrap px-2.5 rounded-full text-[11px] font-medium transition-colors cursor-pointer",
                     layoutMode === "table"
                       ? "bg-card text-foreground shadow-xs font-semibold"
                       : "text-muted-foreground hover:text-foreground"
                   )}
                   onClick={() => setLayoutMode("table")}
                 >
-                  <TableIcon className="size-3.5" />
+                  <TableIcon className="size-3" />
                   <span>Tabel</span>
                 </button>
               </div>
