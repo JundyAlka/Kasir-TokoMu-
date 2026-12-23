@@ -1911,16 +1911,16 @@ export function KasirView() {
                 </div>
               </div>
             )}
-            {/* Scrollable middle: cart items + payment details */}
-            <div className="flex-1 overflow-y-auto custom-scrollbar flex flex-col gap-2.5 px-3.5 sm:px-4 py-2.5 min-h-0">
+            {/* Middle: scrollable cart items (flex-1 min-h-0) + pinned payment details (shrink-0) */}
+            <div className="flex-1 overflow-hidden flex flex-col gap-2 px-3.5 sm:px-4 py-2 min-h-0">
             <div
               className={cn(
-                "rounded-[18px] border border-border/75 bg-background/30 p-2 shadow-inner dark:bg-black/15 transition-[height,min-height] duration-200 flex flex-col overflow-y-auto custom-scrollbar",
+                "rounded-[18px] border border-border/75 bg-background/30 p-2 shadow-inner dark:bg-black/15 flex-1 min-h-[120px] flex flex-col overflow-y-auto custom-scrollbar",
                 cartLines.length === 0
-                  ? "flex-1 min-h-[160px] justify-center items-center text-center border-dashed"
+                  ? "justify-center items-center text-center border-dashed"
                   : cartLines.length > 4
-                    ? "h-[420px] shrink-0 justify-start"
-                    : "h-[284px] shrink-0 justify-start"
+                    ? "justify-start"
+                    : "max-h-[284px] justify-start"
               )}
             >
               {cartLines.length > 0 ? (
