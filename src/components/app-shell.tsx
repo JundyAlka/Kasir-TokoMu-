@@ -436,28 +436,28 @@ export function AppShell({
           {!leftCollapsed ? (
             <div
               className={cn(
-                "sidebar-content-fade rounded-[20px] border border-primary/85 bg-primary px-3.5 py-3 text-primary-foreground shadow-sm",
+                "sidebar-content-fade rounded-[20px] border border-primary/25 bg-gradient-to-br from-primary/14 via-primary/7 to-card/90 px-3.5 py-3 text-foreground shadow-sm dark:border-sidebar-border dark:from-primary/18 dark:via-sidebar dark:to-sidebar",
                 tabletSidebarExpanded ? "mt-2.5 block sidebar-content-visible" : "hidden 2xl:block 2xl:rounded-[22px] 2xl:px-4 2xl:py-3.5 sidebar-content-visible"
               )}
             >
               <div className="flex items-center gap-3">
-                <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white text-primary shadow-2xs 2xl:size-10">
+                <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm ring-1 ring-primary/25 2xl:size-10">
                   <Store className="size-4 2xl:size-[18px]" />
                 </div>
                 <div className="min-w-0 flex-1">
                   <p
                     title={displayStoreName}
-                    className="font-heading truncate text-sm font-bold leading-snug tracking-tight text-white 2xl:text-[15px]"
+                    className="font-heading truncate text-sm font-bold leading-snug tracking-tight text-foreground 2xl:text-[15px]"
                   >
                     {displayStoreName}
                   </p>
-                  <p className="mt-0.5 truncate text-[11px] font-medium leading-tight text-white/90">
+                  <p className="mt-0.5 truncate text-[11px] font-medium leading-tight text-muted-foreground">
                     {POS_TAGLINE}
                   </p>
                 </div>
               </div>
-              <div className="mt-2.5 border-t border-white/20 pt-2.5">
-                <ThemeToggle variant="brand" />
+              <div className="mt-2.5 border-t border-primary/15 pt-2.5 dark:border-border/50">
+                <ThemeToggle />
               </div>
             </div>
           ) : null}
