@@ -32,6 +32,7 @@ export type WorkspaceUser = {
   id: string;
   name: string;
   email: string;
+  image?: string | null;
   role: Role;
   isActive: boolean;
   monthlySalary: number;
@@ -162,6 +163,7 @@ export async function listWorkspaceUsers(workspaceOwnerId: string): Promise<Work
       id: string;
       name: string;
       email: string;
+      image: string | null;
       role: string;
       isActive: boolean;
       monthlySalary: number;
@@ -171,6 +173,7 @@ export async function listWorkspaceUsers(workspaceOwnerId: string): Promise<Work
           u.id,
           u.name,
           u.email,
+          u.image,
           ur.role,
           (ur.is_active = 1) as "isActive",
           ur.monthly_salary as "monthlySalary"
@@ -225,6 +228,7 @@ export async function listWorkspaceUsers(workspaceOwnerId: string): Promise<Work
         id: user.id,
         name: user.name,
         email: user.email,
+        image: user.image ?? null,
         role: user.role as Role,
         isActive: user.isActive,
         monthlySalary: user.monthlySalary ?? 0,

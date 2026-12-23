@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
   ArrowRight,
+  ArrowRightLeft,
   AlertTriangle,
   Banknote,
   BanknoteArrowDown,
@@ -42,6 +43,8 @@ import {
 import { toast } from "sonner";
 import { RoleGate, useCurrentRole } from "@/components/role-gate";
 import { useAppState } from "@/components/providers/app-state-provider";
+import { useSession } from "@/lib/auth-client";
+import { UserAvatar } from "@/components/auth/user-avatar";
 import { StatCard } from "@/components/stat-card";
 import { ExpenseRecordDialog } from "@/components/warung/pengeluaran-restok-view";
 import {
@@ -837,6 +840,7 @@ export function DailyShiftPanel({
   initialTab?: "shift" | "harian" | "transaksi";
 }) {
   const role = useCurrentRole();
+  const { data: authSession } = useSession();
   const [activeTab, setActiveTab] = useState<"shift" | "harian" | "transaksi">(initialTab);
   const [state, setState] = useState<RequestState>("loading");
   const [session, setSession] = useState<ShiftSession | null>(null);
@@ -2520,6 +2524,33 @@ export function DailyShiftPanel({
             <DialogDescription>Masukkan nominal kas fisik awal di laci kasir saat membuka shift.</DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 py-2">
+            <div className="flex items-center gap-3 rounded-2xl border border-primary/25 bg-primary/8 p-3">
+              <UserAvatar
+                name={authSession?.user?.name}
+                email={authSession?.user?.email}
+                image={authSession?.user?.image}
+                size="sm"
+              />
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] text-muted-foreground leading-tight">Kasir yang membuka shift</p>
+                <p className="truncate text-sm font-semibold text-foreground">
+                  {authSession?.user?.name || "Akun Aktif"}
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 shrink-0 gap-1 rounded-xl px-2.5 text-xs font-medium"
+                onClick={() => {
+                  setOpenDialog(false);
+                  window.dispatchEvent(new CustomEvent("open-account-switch-dialog"));
+                }}
+              >
+                <ArrowRightLeft className="size-3.5" />
+                <span>Switch Akun</span>
+              </Button>
+            </div>
             <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <div className="space-y-0.5">
                 <p className="font-bold text-amber-800 dark:text-amber-200">Saldo Kas Terakhir Tercatat</p>

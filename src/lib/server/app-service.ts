@@ -128,7 +128,7 @@ async function ensureWorkspace(userId: string, session?: SessionHint) {
       await tx.insert(storeProfiles).values({
         userId,
         storeName: session?.user?.name ? `Warung ${session.user.name}` : "Warung Baru",
-        storeTagline: "Warung harian untuk warga sekitar",
+        storeTagline: "Kasir Cepat, Pembukuan Rapi",
         storeAddress: "Alamat belum diisi",
         pcmName: "",
         pcmChairmanName: "",

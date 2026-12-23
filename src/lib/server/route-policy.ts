@@ -84,6 +84,7 @@ export const routePolicy: Record<string, RoutePolicy> = {
   "/api/transactions/import/commit": { POST: FINANCE_ROLES },
   "/api/transactions/import/rollback": { POST: FINANCE_ROLES },
   "/api/users": { GET: LEADERSHIP_ONLY },
+  "/api/users/me/avatar": { GET: ALL_ROLES, PATCH: ALL_ROLES },
   "/api/users/invite": { POST: LEADERSHIP_ONLY },
   "/api/users/[id]": { PATCH: LEADERSHIP_ONLY, DELETE: LEADERSHIP_ONLY },
   "/api/users/[id]/role": { PATCH: LEADERSHIP_ONLY },

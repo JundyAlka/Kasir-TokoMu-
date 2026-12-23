@@ -49,6 +49,8 @@ export function TitipanAuditReminderModal({ role }: Readonly<{ role: Role }>) {
   useEffect(() => {
     let active = true;
 
+    let onShiftCheckClosed: (() => void) | null = null;
+
     async function checkNotice() {
       const { dateKey, hour } = getJakartaNow();
       const params = new URLSearchParams(window.location.search);
@@ -102,16 +104,30 @@ export function TitipanAuditReminderModal({ role }: Readonly<{ role: Role }>) {
         shiftLabel,
         isPreview,
       });
-      setOpen(true);
+
+      const isShiftCheckOpen = Boolean(
+        (window as unknown as { __tokomuShiftCheckOpen?: boolean }).__tokomuShiftCheckOpen
+      );
+      if (isShiftCheckOpen) {
+        onShiftCheckClosed = () => {
+          if (active) setOpen(true);
+        };
+        window.addEventListener("shift-cashier-check-closed", onShiftCheckClosed, { once: true });
+      } else {
+        setOpen(true);
+      }
     }
 
     const timer = window.setTimeout(() => {
       void checkNotice();
-    }, 900);
+    }, 1200);
 
     return () => {
       active = false;
       window.clearTimeout(timer);
+      if (onShiftCheckClosed) {
+        window.removeEventListener("shift-cashier-check-closed", onShiftCheckClosed);
+      }
     };
   }, []);
 

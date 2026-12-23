@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, BanknoteArrowDown, Check, CircleDollarSign, Loader2, WalletCards } from "lucide-react";
+import { AlertTriangle, ArrowRightLeft, BanknoteArrowDown, Check, CircleDollarSign, Loader2, WalletCards } from "lucide-react";
 import { toast } from "sonner";
+import { useSession } from "@/lib/auth-client";
+import { UserAvatar } from "@/components/auth/user-avatar";
 import { ExpenseRecordDialog } from "@/components/warung/pengeluaran-restok-view";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -43,6 +45,7 @@ function dispatchShiftUpdate() {
 }
 
 export function ShiftSayaPanel() {
+  const { data: authSession } = useSession();
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [data, setData] = useState<CurrentShiftResponse | null>(null);
   const [openDialog, setOpenDialog] = useState(false);
@@ -156,6 +159,33 @@ export function ShiftSayaPanel() {
           <DialogDescription>Masukkan nominal kas fisik awal di laci kasir saat membuka shift.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-4 py-3">
+          <div className="flex items-center gap-3 rounded-2xl border border-primary/25 bg-primary/8 p-3">
+            <UserAvatar
+              name={authSession?.user?.name}
+              email={authSession?.user?.email}
+              image={authSession?.user?.image}
+              size="sm"
+            />
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] text-muted-foreground leading-tight">Kasir yang membuka shift</p>
+              <p className="truncate text-sm font-semibold text-foreground">
+                {authSession?.user?.name || "Akun Aktif"}
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 shrink-0 gap-1 rounded-xl px-2.5 text-xs font-medium"
+              onClick={() => {
+                setOpenDialog(false);
+                window.dispatchEvent(new CustomEvent("open-account-switch-dialog"));
+              }}
+            >
+              <ArrowRightLeft className="size-3.5" />
+              <span>Switch Akun</span>
+            </Button>
+          </div>
           <div className="grid grid-cols-3 gap-3">
             {(["cash", "coins", "savings"] as const).map((key) => (
               <div key={key} className="grid gap-2">

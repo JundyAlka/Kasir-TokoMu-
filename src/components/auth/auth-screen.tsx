@@ -67,7 +67,7 @@ export function AuthScreen() {
   const [isLoading, setIsLoading] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [signInForm, setSignInForm] = useState({ email: "", password: "" });
-  const [signUpForm, setSignUpForm] = useState({ name: "", email: "", password: "" });
+  const [signUpForm, setSignUpForm] = useState({ storeName: "", name: "", email: "", password: "" });
   const [showSignInPassword, setShowSignInPassword] = useState(false);
   const [showSignUpPassword, setShowSignUpPassword] = useState(false);
 
@@ -282,6 +282,13 @@ export function AuthScreen() {
                     if (error) {
                       setFormError(error.message ?? "Gagal membuat akun.");
                     } else {
+                      if (signUpForm.storeName.trim()) {
+                        await fetch("/api/settings", {
+                          method: "PATCH",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ storeName: signUpForm.storeName.trim() }),
+                        }).catch(() => null);
+                      }
                       router.replace("/kasir");
                     }
                   } catch (err) {
@@ -293,6 +300,17 @@ export function AuthScreen() {
                   }
                 }}
               >
+                <div className="space-y-2">
+                  <Label htmlFor="signup-store-name">Nama toko</Label>
+                  <Input
+                    id="signup-store-name"
+                    value={signUpForm.storeName}
+                    onChange={(e) => setSignUpForm((s) => ({ ...s, storeName: e.target.value }))}
+                    autoComplete="organization"
+                    className="h-12 rounded-2xl bg-card/80"
+                    placeholder="Contoh: TokoMu / Warung Berkah"
+                  />
+                </div>
                 <div className="space-y-2">
                   <Label htmlFor="signup-name">Nama pemilik</Label>
                   <Input

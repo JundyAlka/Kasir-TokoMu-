@@ -32,7 +32,9 @@ const AIAssistantPanel = dynamic(
   () => import("@/components/warung/ai-assistant-panel").then((mod) => mod.AIAssistantPanel),
   { ssr: false }
 );
+import { ShiftCashierCheckModal } from "@/components/tokomu/shift-cashier-check-modal";
 import { TitipanAuditReminderModal } from "@/components/tokomu/titipan-audit-reminder-modal";
+import { useAppState } from "@/components/providers/app-state-provider";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { RoleProvider } from "@/components/role-gate";
 import { cn } from "@/lib/utils";
@@ -70,16 +72,22 @@ function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
 
+const POS_TAGLINE = "Kasir Cepat, Pembukuan Rapi";
+
 export function AppShell({
   children,
   role,
+  initialStoreName,
 }: Readonly<{
   children: React.ReactNode;
   role: Role;
+  initialStoreName?: string;
 }>) {
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { settings } = useAppState();
+  const displayStoreName = settings.storeName?.trim() || initialStoreName?.trim() || "TokoMu";
   const visibleNavigation = useMemo(
     () => navigation.filter((item) => item.roles.includes(role)),
     [role]
@@ -111,6 +119,10 @@ export function AppShell({
       router.replace("/dashboard");
     }
   }, [pathname, role, router, searchParams]);
+
+  useEffect(() => {
+    document.title = `${displayStoreName} — ${POS_TAGLINE}`;
+  }, [displayStoreName]);
 
   useEffect(() => {
     setOptimisticHref(null);
@@ -283,6 +295,7 @@ export function AppShell({
 
   return (
     <div suppressHydrationWarning className={cn("relative flex flex-col h-full w-full overflow-hidden bg-background", isResizing && "select-none cursor-col-resize")}>
+      <ShiftCashierCheckModal role={role} />
       <TitipanAuditReminderModal role={role} />
       {/* Instant non-blocking route transition bar */}
       {isNavigating ? (
@@ -320,7 +333,10 @@ export function AppShell({
           style={{ "--sidebar-width": `${sidebarWidth}px` } as React.CSSProperties}
         >
           {leftCollapsed ? (
-            <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-sidebar-primary text-sidebar-primary-foreground">
+            <div
+              title={`${displayStoreName} — ${POS_TAGLINE}`}
+              className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-primary/85 text-primary-foreground shadow-sm ring-1 ring-primary/25"
+            >
               <Store className="size-5" />
             </div>
           ) : (
@@ -354,19 +370,29 @@ export function AppShell({
           {!leftCollapsed ? (
             <div
               className={cn(
-                "sidebar-content-fade rounded-[18px] border border-primary/20 bg-primary/10 px-3 py-2.5 text-foreground dark:border-sidebar-border dark:bg-sidebar dark:text-sidebar-foreground",
-                tabletSidebarExpanded ? "mt-2.5 block sidebar-content-visible" : "hidden 2xl:block 2xl:rounded-[22px] 2xl:px-4 2xl:py-3 sidebar-content-visible"
+                "sidebar-content-fade rounded-[20px] border border-primary/25 bg-gradient-to-br from-primary/14 via-primary/7 to-card/90 px-3.5 py-3 text-foreground shadow-sm dark:border-sidebar-border dark:from-primary/18 dark:via-sidebar dark:to-sidebar",
+                tabletSidebarExpanded ? "mt-2.5 block sidebar-content-visible" : "hidden 2xl:block 2xl:rounded-[22px] 2xl:px-4 2xl:py-3.5 sidebar-content-visible"
               )}
             >
-              <div className="flex items-center gap-2.5">
-                <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground 2xl:size-10 2xl:rounded-xl">
-                  <Store className="size-3.5 2xl:size-4" />
+              <div className="flex items-center gap-3">
+                <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-primary/85 text-primary-foreground shadow-sm ring-1 ring-primary/25 2xl:size-10">
+                  <Store className="size-4 2xl:size-[18px]" />
                 </div>
-                <p className="truncate text-xs font-medium sm:text-sm">
-                  TokoMu
-                </p>
+                <div className="min-w-0 flex-1">
+                  <p
+                    title={displayStoreName}
+                    className="font-heading truncate text-sm font-bold leading-snug tracking-tight text-foreground 2xl:text-[15px]"
+                  >
+                    {displayStoreName}
+                  </p>
+                  <p className="mt-0.5 truncate text-[11px] font-medium leading-tight text-muted-foreground">
+                    {POS_TAGLINE}
+                  </p>
+                </div>
               </div>
-              <ThemeToggle className="mt-2.5 2xl:mt-3" />
+              <div className="mt-2.5 border-t border-primary/15 pt-2.5 dark:border-border/50">
+                <ThemeToggle />
+              </div>
             </div>
           ) : null}
 
@@ -536,11 +562,10 @@ export function AppShell({
             )}
           </button>
 
-          {!leftCollapsed && (
-            <div className={cn("sidebar-content-fade", tabletSidebarExpanded ? "mt-2 block sidebar-content-visible" : "hidden 2xl:block sidebar-content-visible")}>
-              <AccountPanel />
-            </div>
-          )}
+          <AccountPanel
+            leftCollapsed={leftCollapsed}
+            tabletSidebarExpanded={tabletSidebarExpanded}
+          />
         </aside>
 
         {!leftCollapsed ? (
