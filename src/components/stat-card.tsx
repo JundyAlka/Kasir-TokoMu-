@@ -50,10 +50,10 @@ export function StatCard({
           "cursor-pointer select-none transition-all duration-200 hover:scale-[1.02] hover:shadow-[0_24px_68px_-32px_rgba(65,35,18,0.55)] active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none"
       )}
     >
-      <CardContent className="space-y-2 p-4 sm:space-y-3 sm:p-5">
-        <div className="flex items-center justify-between">
-          <p className="text-xs font-medium opacity-80 sm:text-sm">{title}</p>
-          <div className="flex items-center gap-1">
+      <CardContent className="space-y-1.5 p-3.5 sm:space-y-2 md:p-3.5 lg:space-y-3 lg:p-5">
+        <div className="flex items-center justify-between gap-1">
+          <p className="text-xs font-medium opacity-80 lg:text-sm leading-snug">{title}</p>
+          <div className="flex items-center gap-1 shrink-0">
             {isClickable && (
               <Info className="size-3.5 opacity-50 transition-opacity group-hover:opacity-80" />
             )}
@@ -79,10 +79,10 @@ export function StatCard({
           </div>
         ) : (
           <>
-            <p className="font-heading text-lg sm:text-xl md:text-2xl xl:text-3xl font-bold tracking-tight tabular-nums break-words" title={isLoading ? undefined : value}>
+            <p className="font-heading text-base sm:text-lg md:text-base lg:text-xl xl:text-2xl font-bold tracking-tight tabular-nums break-words" title={isLoading ? undefined : value}>
               {isLoading ? "Memuat data..." : value}
             </p>
-            <p className="line-clamp-2 text-xs opacity-75 sm:text-sm">
+            <p className="line-clamp-2 text-[11px] opacity-75 lg:text-xs xl:text-sm leading-snug">
               {isLoading ? "Sedang mengambil data terbaru." : description}
             </p>
           </>

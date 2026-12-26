@@ -20,6 +20,7 @@ import {
   buildStoreRecommendations,
   getExpenseFlowBreakdown,
 } from "@/lib/server/store-recommendations";
+import { getSavingsSummary } from "@/lib/server/savings-service";
 import {
   getJakartaDateKey,
   getJakartaDayRange,
@@ -211,6 +212,7 @@ export async function buildProfitLossPdfBuffer(
     stockCategoriesResult,
     supplierDebtsResult,
     latestShiftResult,
+    savingsSummary,
   ] = await Promise.all([
     calculatePayouts(workspaceOwnerId, period.range.start, period.range.end),
     getReportRollupByMode(workspaceOwnerId, mode, period.rollupValue),
@@ -310,6 +312,7 @@ export async function buildProfitLossPdfBuffer(
        order by started_at desc limit 1`,
       [workspaceOwnerId]
     ),
+    getSavingsSummary(workspaceOwnerId, period.range.start, period.range.end),
   ]);
 
   const activeEmployees = usersList.filter((u) => u.isActive && u.monthlySalary > 0);
@@ -561,6 +564,7 @@ export async function buildProfitLossPdfBuffer(
       savings: savingsVal,
       total: cashTotal,
     },
+    savingsSummary,
     assetsAndCapital: {
       inventoryCapital: assetSummary.inventoryCapital,
       activeReceivables: assetSummary.activeReceivables,

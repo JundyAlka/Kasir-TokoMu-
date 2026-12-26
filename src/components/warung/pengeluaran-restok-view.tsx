@@ -49,6 +49,12 @@ import {
   PostExpenseStockDialog,
   type PostExpenseStockContext,
 } from "@/components/tokomu/post-expense-stock-dialog";
+import {
+  ExpenseSmartConfirmDialog,
+  detectExpenseHints,
+  type ConfirmedExpenseResult,
+  type ExpenseDraftForConfirm,
+} from "@/components/tokomu/expense-smart-confirm-dialog";
 import { formatCompactCurrency, formatCurrency } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -138,7 +144,7 @@ export function ExpenseRecordDialog({
   const [titipanGrossSales, setTitipanGrossSales] = useState("");
   const [titipanStoreProfit, setTitipanStoreProfit] = useState("");
   const [partners, setPartners] = useState<Array<{ id: string; name: string; partnerType: string }>>([]);
-  const [products, setProducts] = useState<Array<{ id: string; name: string; buyPrice: number }>>([]);
+  const [products, setProducts] = useState<Array<{ id: string; name: string; buyPrice: number; stock?: number; category?: string }>>([]);
   const [investorId, setInvestorId] = useState("");
   const [intakes, setIntakes] = useState<Array<{ id: string; productName: string | null; qtySold: number; unitCost: number; settledAmount: number }>>([]);
   const [settleIntakeIds, setSettleIntakeIds] = useState<string[]>([]);
@@ -146,6 +152,7 @@ export function ExpenseRecordDialog({
   const [restockProductId, setRestockProductId] = useState("");
   const [restockQuantity, setRestockQuantity] = useState("");
   const [stockPromptContext, setStockPromptContext] = useState<PostExpenseStockContext | null>(null);
+  const [pendingConfirmDraft, setPendingConfirmDraft] = useState<ExpenseDraftForConfirm | null>(null);
   const isCashier = role === "kasir";
 
   const computedTitipanProfit = useMemo(() => {
@@ -157,17 +164,46 @@ export function ExpenseRecordDialog({
     return 0;
   }, [amount, titipanGrossSales, titipanStoreProfit]);
 
+  const liveSmartHint = useMemo(() => {
+    if (!title.trim() && !supplierOrPartnerName.trim()) return null;
+    return detectExpenseHints(
+      {
+        title,
+        amount: Number(amount || 0),
+        category,
+        supplierOrPartnerName,
+        notaNumber,
+        investorId,
+        settleIntakeIds,
+        titipanGrossSales: Number(titipanGrossSales || 0),
+        titipanStoreProfit: computedTitipanProfit,
+      },
+      partners,
+      isCashier
+    );
+  }, [
+    title,
+    amount,
+    category,
+    supplierOrPartnerName,
+    notaNumber,
+    investorId,
+    settleIntakeIds,
+    titipanGrossSales,
+    computedTitipanProfit,
+    partners,
+    isCashier,
+  ]);
+
   useEffect(() => {
     if (!open) return;
     void fetch("/api/bootstrap").then(async (response) => {
       if (response.ok) setProducts((await response.json()).products ?? []);
     });
-    if (!isCashier) {
-      void fetch("/api/investors?status=active").then(async (response) => {
-        if (response.ok) setPartners((await response.json()).investors ?? []);
-      });
-    }
-  }, [isCashier, open]);
+    void fetch("/api/investors?status=active").then(async (response) => {
+      if (response.ok) setPartners((await response.json()).investors ?? []);
+    });
+  }, [open]);
 
   useEffect(() => {
     if (category !== "sales_titipan" || !investorId) {
@@ -180,7 +216,7 @@ export function ExpenseRecordDialog({
     });
   }, [category, investorId]);
 
-  async function handleSubmit(e: React.FormEvent) {
+  function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const cleanTitle = title.trim();
     const numAmount = parseInt(amount, 10);
@@ -210,26 +246,45 @@ export function ExpenseRecordDialog({
       }
     }
 
+    setPendingConfirmDraft({
+      title: cleanTitle,
+      amount: numAmount,
+      category,
+      supplierOrPartnerName: supplierOrPartnerName.trim(),
+      notaNumber: notaNumber.trim(),
+      investorId,
+      settleIntakeIds,
+      titipanGrossSales: Number(titipanGrossSales || 0),
+      titipanStoreProfit: computedTitipanProfit,
+    });
+  }
+
+  async function handleConfirmedSave(confirmed: ConfirmedExpenseResult) {
+    if (confirmed.category === "bagi_hasil_investor" && !confirmed.investorId) {
+      toast.error("Investor pemodal wajib dipilih.");
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       const payload = {
-        title: cleanTitle,
-        amount: numAmount,
-        expenseType: category,
-        investorId: investorId || undefined,
-        settleIntakeIds,
-        supplierOrPartnerName: supplierOrPartnerName.trim() || undefined,
-        notaNumber: notaNumber.trim() || undefined,
+        title: confirmed.title,
+        amount: confirmed.amount,
+        expenseType: confirmed.category,
+        investorId: confirmed.investorId || undefined,
+        settleIntakeIds: confirmed.settleIntakeIds,
+        supplierOrPartnerName: confirmed.supplierOrPartnerName || undefined,
+        notaNumber: confirmed.notaNumber || undefined,
         titipanGrossSales:
-          category === "sales_titipan" && Number(titipanGrossSales || 0) > 0
-            ? Number(titipanGrossSales)
+          confirmed.category === "sales_titipan" && confirmed.titipanGrossSales > 0
+            ? confirmed.titipanGrossSales
             : undefined,
         titipanStoreProfit:
-          category === "sales_titipan" && computedTitipanProfit > 0
-            ? computedTitipanProfit
+          confirmed.category === "sales_titipan" && confirmed.titipanStoreProfit > 0
+            ? confirmed.titipanStoreProfit
             : undefined,
         restock:
-          category === "sales_toko" && restockEnabled
+          confirmed.category === "sales_toko" && restockEnabled && !confirmed.applyStockUpdate
             ? {
                 productId: restockProductId,
                 quantity: Number(restockQuantity),
@@ -252,15 +307,36 @@ export function ExpenseRecordDialog({
         autoPayout?: { investorName: string; amount: number } | null;
       } | null;
 
+      let batchStockUpdated = false;
+      if (confirmed.applyStockUpdate && confirmed.selectedProducts.length > 0) {
+        const batchRes = await fetch("/api/restock/batch", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            items: confirmed.selectedProducts.map((item) => ({
+              productId: item.productId,
+              quantity: item.quantity,
+              unitCost: item.unitCost,
+            })),
+          }),
+        });
+        if (batchRes.ok) {
+          batchStockUpdated = true;
+        }
+      }
+
       const shouldPromptStockUpdate =
-        (category === "sales_toko" || category === "sales_titipan") &&
-        !(category === "sales_toko" && restockEnabled);
+        (confirmed.category === "sales_toko" || confirmed.category === "sales_titipan") &&
+        !(confirmed.category === "sales_toko" && restockEnabled) &&
+        !batchStockUpdated &&
+        confirmed.selectedProducts.length === 0;
+
       const savedStockContext: PostExpenseStockContext | null = shouldPromptStockUpdate
         ? {
-            title: cleanTitle,
-            category: category as "sales_toko" | "sales_titipan",
-            amount: numAmount,
-            supplierOrPartnerName: supplierOrPartnerName.trim() || undefined,
+            title: confirmed.title,
+            category: confirmed.category as "sales_toko" | "sales_titipan",
+            amount: confirmed.amount,
+            supplierOrPartnerName: confirmed.supplierOrPartnerName || undefined,
           }
         : null;
 
@@ -268,9 +344,14 @@ export function ExpenseRecordDialog({
         toast.success(
           `Pengeluaran tersimpan & Payout bulan ini untuk ${responseData.autoPayout.investorName} otomatis terupdate (${formatCurrency(responseData.autoPayout.amount)})!`
         );
+      } else if (batchStockUpdated) {
+        toast.success(
+          `Pengeluaran tersimpan & stok ${confirmed.selectedProducts.length} produk otomatis diperbarui!`
+        );
       } else {
         toast.success("Catatan kas keluar berhasil disimpan");
       }
+      setPendingConfirmDraft(null);
       onOpenChange(false);
       setTitle("");
       setAmount("");
@@ -459,6 +540,36 @@ export function ExpenseRecordDialog({
                 }
                 className="h-11 rounded-xl border border-input bg-background/90 text-sm font-medium px-3.5 focus-visible:ring-2 focus-visible:ring-primary/20"
               />
+              {liveSmartHint && (liveSmartHint.isCategoryMismatch || liveSmartHint.detectedPartner) && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary/8 px-3 py-2 text-[11px] text-foreground">
+                  <span className="flex items-center gap-1.5">
+                    <Sparkles className="size-3.5 text-primary shrink-0" />
+                    <span>
+                      {liveSmartHint.detectedPartner
+                        ? `Penitip/Mitra terdeteksi: ${liveSmartHint.detectedPartner.name}`
+                        : `Terdeteksi kata "${liveSmartHint.matchedKeywordLabel}" — disarankan kategori ${
+                            EXPENSE_CATEGORIES.find((c) => c.value === liveSmartHint.suggestedCategory)?.shortLabel ??
+                            liveSmartHint.suggestedCategory
+                          }`}
+                    </span>
+                  </span>
+                  {liveSmartHint.isCategoryMismatch && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCategory(liveSmartHint.suggestedCategory);
+                        if (liveSmartHint.detectedPartner) {
+                          setInvestorId(liveSmartHint.detectedPartner.id);
+                          setSupplierOrPartnerName(liveSmartHint.detectedPartner.name);
+                        }
+                      }}
+                      className="rounded-lg bg-primary px-2 py-0.5 text-[10px] font-bold text-primary-foreground hover:bg-primary/90 cursor-pointer"
+                    >
+                      Gunakan Saran
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Kalkulator Untung Titipan (Khusus Barang Titipan) */}
@@ -726,6 +837,17 @@ export function ExpenseRecordDialog({
         </form>
       </DialogContent>
     </Dialog>
+
+    <ExpenseSmartConfirmDialog
+      open={Boolean(pendingConfirmDraft)}
+      draft={pendingConfirmDraft}
+      partners={partners}
+      products={products}
+      isCashier={isCashier}
+      isSubmitting={isSubmitting}
+      onCancel={() => setPendingConfirmDraft(null)}
+      onConfirm={(result) => void handleConfirmedSave(result)}
+    />
 
     <PostExpenseStockDialog
       open={Boolean(stockPromptContext)}
@@ -1193,7 +1315,7 @@ export function PengeluaranRestokView() {
       />
 
       {/* Top Stat Cards */}
-      <section className="grid gap-4 grid-cols-2 lg:grid-cols-4">
+      <section className="grid gap-3 md:gap-3.5 lg:gap-4 grid-cols-2 md:grid-cols-4">
         <StatCard
           title="Beban Operasional Murni"
           value={formatCurrency(operationalExpensesAmount)}

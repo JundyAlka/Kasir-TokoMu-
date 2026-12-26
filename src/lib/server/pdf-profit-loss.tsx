@@ -93,6 +93,12 @@ export type ProfitLossPdfData = {
     savings: number;
     total: number;
   };
+  savingsSummary?: {
+    periodSavings: number;
+    monthToDateSavings: number;
+    cumulativeSavings: number;
+    savingDaysCount: number;
+  };
   assetsAndCapital?: {
     inventoryCapital: number;
     activeReceivables: number;
@@ -236,33 +242,48 @@ const styles = StyleSheet.create({
   summaryGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 5,
+    justifyContent: "space-between",
+    rowGap: 5,
   },
   summaryCard: {
-    width: "49%",
+    width: "32.3%",
     padding: 6,
     borderWidth: 1,
     borderColor: "#cbd5e1",
     backgroundColor: "#f8fafc",
     borderRadius: 3,
   },
+  summaryCardSavings: {
+    width: "32.3%",
+    padding: 6,
+    borderWidth: 1,
+    borderColor: "#93c5fd",
+    backgroundColor: "#eff6ff",
+    borderRadius: 3,
+  },
   summaryLabel: {
-    fontSize: 7,
+    fontSize: 6.8,
     color: "#64748b",
     textTransform: "uppercase",
     fontFamily: "Helvetica-Bold",
   },
   summaryValue: {
     marginTop: 1.5,
-    fontSize: 11,
+    fontSize: 10.5,
     fontFamily: "Helvetica-Bold",
     color: "#0f172a",
   },
   summaryValueHighlight: {
     marginTop: 1.5,
-    fontSize: 11,
+    fontSize: 10.5,
     fontFamily: "Helvetica-Bold",
     color: "#059669",
+  },
+  summaryValueBlue: {
+    marginTop: 1.5,
+    fontSize: 10.5,
+    fontFamily: "Helvetica-Bold",
+    color: "#1d4ed8",
   },
   summarySubtext: {
     marginTop: 1,
@@ -468,9 +489,18 @@ function formatExpenseTypeLabel(raw?: string) {
   return "Beban Ops";
 }
 
+function chunkArray<T>(items: T[], firstChunkSize: number, nextChunkSize: number): T[][] {
+  if (items.length <= firstChunkSize) return items.length > 0 ? [items] : [];
+  const chunks: T[][] = [items.slice(0, firstChunkSize)];
+  for (let i = firstChunkSize; i < items.length; i += nextChunkSize) {
+    chunks.push(items.slice(i, i + nextChunkSize));
+  }
+  return chunks;
+}
+
 function EmptyRow({ text }: Readonly<{ text: string }>) {
   return (
-    <View style={styles.tableRow}>
+    <View style={styles.tableRow} wrap={false}>
       <Text style={[styles.cell, styles.lastCell, col("100%"), { color: "#64748b", fontStyle: "italic", textAlign: "center", paddingVertical: 5 }]}>
         {text}
       </Text>
@@ -525,6 +555,56 @@ export function ProfitLossReportDocument({
         ? "Mingguan"
         : "Bulanan";
 
+  const savings = data.savingsSummary ?? {
+    periodSavings: 0,
+    monthToDateSavings: 0,
+    cumulativeSavings: data.cashPositions?.savings ?? 0,
+    savingDaysCount: 0,
+  };
+
+  const periodSavingsLabel =
+    data.period.reportKind === "harian"
+      ? "Tabungan Hari Ini"
+      : data.period.reportKind === "mingguan"
+        ? "Tabungan Pekan Ini"
+        : "Tabungan Bulan Ini";
+
+  const periodSavingsSubtext =
+    data.period.reportKind === "bulanan"
+      ? `${savings.savingDaysCount} hari menabung di periode ini`
+      : `Akumulasi bulan ini: ${formatCurrency(savings.monthToDateSavings)}`;
+
+  // Ringkas data mitra (penitip & investor) per kategori agar nama tidak ditulis semua
+  const partnerSummaryRows = (() => {
+    const groups = new Map<
+      string,
+      { label: string; count: number; totalLiability: number }
+    >();
+    for (const s of supplierDebts) {
+      const key =
+        s.partnerType === "titipan_bagihasil"
+          ? "titipan_bagihasil"
+          : s.partnerType === "sales_harian"
+            ? "sales_harian"
+            : "investor_uang";
+      const label =
+        key === "titipan_bagihasil"
+          ? "Mitra Titipan Bagi Hasil"
+          : key === "sales_harian"
+            ? "Mitra Sales Harian"
+            : "Pemodal / Investor Uang";
+      const current = groups.get(key) ?? { label, count: 0, totalLiability: 0 };
+      current.count += 1;
+      current.totalLiability += s.liabilityAmount || 0;
+      groups.set(key, current);
+    }
+    return Array.from(groups.values());
+  })();
+
+  const totalPayoutAmount = (data.payouts ?? []).reduce((sum, p) => sum + (p.amount || 0), 0);
+  const debtorChunks = chunkArray(debtors, 16, 24);
+  const expenseItemChunks = chunkArray(data.expenseItems ?? [], 16, 24);
+
   return (
     <Document title={`Laporan Keuangan & Kinerja ${kindLabel} ${data.period.label} - ${data.identity.storeName}`}>
       <Page size="A4" style={styles.page}>
@@ -544,31 +624,41 @@ export function ProfitLossReportDocument({
           </Text>
         </View>
 
-        {/* 1. RINGKASAN FINANSIAL UTAMA */}
+        {/* 1. RINGKASAN FINANSIAL UTAMA (6 KARTU: 4 KEUANGAN + 2 TABUNGAN) */}
         <View style={styles.section} wrap={false}>
-          <Text style={styles.sectionTitle}>1. Ringkasan Finansial Arus Usaha</Text>
+          <Text style={styles.sectionTitle}>1. Ringkasan Finansial Arus Usaha &amp; Tabungan</Text>
           <View style={styles.summaryGrid}>
             <View style={styles.summaryCard}>
               <Text style={styles.summaryLabel}>Total Omzet Penjualan</Text>
               <Text style={styles.summaryValue}>{formatCurrency(financial.revenue)}</Text>
-              <Text style={styles.summarySubtext}>{financial.transactionCount} total transaksi (Rata-rata: {formatCurrency(financial.averageTicket)})</Text>
+              <Text style={styles.summarySubtext}>{financial.transactionCount} transaksi (Rata-rata: {formatCurrency(financial.averageTicket)})</Text>
             </View>
             <View style={styles.summaryCard}>
               <Text style={styles.summaryLabel}>Laba Kotor Toko</Text>
               <Text style={styles.summaryValue}>{formatCurrency(financial.grossProfit)}</Text>
-              <Text style={styles.summarySubtext}>Margin Laba Kotor: {grossMargin} (setelah HPP {formatCurrency(financial.cogs)})</Text>
+              <Text style={styles.summarySubtext}>Margin: {grossMargin} (HPP {formatCurrency(financial.cogs)})</Text>
             </View>
             <View style={styles.summaryCard}>
               <Text style={styles.summaryLabel}>Beban Operasional Murni</Text>
               <Text style={styles.summaryValue}>{formatCurrency(financial.expenseTotal)}</Text>
               <Text style={styles.summarySubtext}>
-                Kulakan Stok: {formatCurrency(opBreakdown.kulakanTotal ?? 0)} • Setor Titipan: {formatCurrency(opBreakdown.titipanTotal ?? 0)}
+                Kulakan: {formatCurrency(opBreakdown.kulakanTotal ?? 0)} • Titipan: {formatCurrency(opBreakdown.titipanTotal ?? 0)}
               </Text>
             </View>
             <View style={styles.summaryCard}>
               <Text style={styles.summaryLabel}>Laba Bersih Usaha</Text>
               <Text style={styles.summaryValueHighlight}>{formatCurrency(financial.netProfit)}</Text>
               <Text style={styles.summarySubtext}>Margin Laba Bersih: {netMargin}</Text>
+            </View>
+            <View style={styles.summaryCardSavings}>
+              <Text style={[styles.summaryLabel, { color: "#1e40af" }]}>{periodSavingsLabel}</Text>
+              <Text style={styles.summaryValueBlue}>{formatCurrency(savings.periodSavings)}</Text>
+              <Text style={styles.summarySubtext}>{periodSavingsSubtext}</Text>
+            </View>
+            <View style={styles.summaryCardSavings}>
+              <Text style={[styles.summaryLabel, { color: "#1e40af" }]}>Total Tabungan Keseluruhan</Text>
+              <Text style={styles.summaryValueBlue}>{formatCurrency(savings.cumulativeSavings)}</Text>
+              <Text style={styles.summarySubtext}>Akumulasi saldo tabungan toko</Text>
             </View>
           </View>
         </View>
@@ -652,38 +742,47 @@ export function ProfitLossReportDocument({
           </View>
         </View>
 
-        {/* 3. RINCIAN PIUTANG TOKO (Daftar Kasbon Pelanggan - Sesuai Image 1) */}
-        {debtors.length > 0 ? (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>3. Rincian Piutang Toko (Daftar Kasbon Pelanggan Belum Lunas)</Text>
-            <View style={styles.table}>
-              <View style={styles.tableHeader}>
-                <Text style={[styles.cell, styles.headCell, col("10%"), styles.center]}>No</Text>
-                <Text style={[styles.cell, styles.headCell, col("55%")]}>Nama Pelanggan (Peminjam)</Text>
-                <Text style={[styles.cell, styles.headCell, styles.lastCell, styles.right, col("35%")]}>Sisa Tagihan Piutang</Text>
-              </View>
-              {debtors.map((d, idx) => (
-                <View key={idx} style={idx % 2 === 0 ? styles.tableRow : styles.tableRowAlt}>
-                  <Text style={[styles.cell, col("10%"), styles.center]}>{idx + 1}</Text>
-                  <Text style={[styles.cell, col("55%")]}>{d.borrowerName}</Text>
-                  <Text style={[styles.cell, styles.lastCell, styles.right, styles.boldCell, col("35%")]}>
-                    {formatCurrency(d.remainingAmount)}
-                  </Text>
+        {/* 3. RINCIAN PIUTANG TOKO (Daftar Kasbon Pelanggan - Chunked agar header & judul selalu utuh per halaman) */}
+        {debtorChunks.map((chunk, chunkIdx) => {
+          const offset = chunkIdx === 0 ? 0 : 16 + (chunkIdx - 1) * 24;
+          const isLastChunk = chunkIdx === debtorChunks.length - 1;
+          return (
+            <View key={`debtors-${chunkIdx}`} style={styles.section} wrap={false}>
+              <Text style={styles.sectionTitle}>
+                3. Rincian Piutang Toko (Daftar Kasbon Pelanggan Belum Lunas)
+                {chunkIdx > 0 ? ` — Lanjutan (${chunkIdx + 1}/${debtorChunks.length})` : ""}
+              </Text>
+              <View style={styles.table}>
+                <View style={styles.tableHeader}>
+                  <Text style={[styles.cell, styles.headCell, col("10%"), styles.center]}>No</Text>
+                  <Text style={[styles.cell, styles.headCell, col("55%")]}>Nama Pelanggan (Peminjam)</Text>
+                  <Text style={[styles.cell, styles.headCell, styles.lastCell, styles.right, col("35%")]}>Sisa Tagihan Piutang</Text>
                 </View>
-              ))}
-              <View style={styles.tableRowHighlight}>
-                <Text style={[styles.cell, styles.boldCell, col("65%")]}>Total Akumulasi Piutang Toko</Text>
-                <Text style={[styles.cell, styles.lastCell, styles.right, styles.boldCell, col("35%")]}>
-                  {formatCurrency(debtors.reduce((sum, d) => sum + d.remainingAmount, 0))}
-                </Text>
+                {chunk.map((d, idx) => (
+                  <View key={offset + idx} style={(offset + idx) % 2 === 0 ? styles.tableRow : styles.tableRowAlt} wrap={false}>
+                    <Text style={[styles.cell, col("10%"), styles.center]}>{offset + idx + 1}</Text>
+                    <Text style={[styles.cell, col("55%")]}>{d.borrowerName}</Text>
+                    <Text style={[styles.cell, styles.lastCell, styles.right, styles.boldCell, col("35%")]}>
+                      {formatCurrency(d.remainingAmount)}
+                    </Text>
+                  </View>
+                ))}
+                {isLastChunk ? (
+                  <View style={styles.tableRowHighlight} wrap={false}>
+                    <Text style={[styles.cell, styles.boldCell, col("65%")]}>Total Akumulasi Piutang Toko</Text>
+                    <Text style={[styles.cell, styles.lastCell, styles.right, styles.boldCell, col("35%")]}>
+                      {formatCurrency(debtors.reduce((sum, d) => sum + d.remainingAmount, 0))}
+                    </Text>
+                  </View>
+                ) : null}
               </View>
             </View>
-          </View>
-        ) : null}
+          );
+        })}
 
-        {/* 4. RINCIAN CEK STOK BARANG DAGANGAN (HPP per Kategori - Sesuai Image 1) */}
+        {/* 4. RINCIAN CEK STOK BARANG DAGANGAN */}
         {stockCategories.length > 0 ? (
-          <View style={styles.section}>
+          <View style={styles.section} wrap={false}>
             <Text style={styles.sectionTitle}>4. Rincian Cek Stok Barang Dagangan (Nilai HPP per Bagian Rak)</Text>
             <View style={styles.table}>
               <View style={styles.tableHeader}>
@@ -693,7 +792,7 @@ export function ProfitLossReportDocument({
                 <Text style={[styles.cell, styles.headCell, styles.lastCell, styles.right, col("25%")]}>Nilai Beli (HPP)</Text>
               </View>
               {stockCategories.map((cat, idx) => (
-                <View key={idx} style={idx % 2 === 0 ? styles.tableRow : styles.tableRowAlt}>
+                <View key={idx} style={idx % 2 === 0 ? styles.tableRow : styles.tableRowAlt} wrap={false}>
                   <Text style={[styles.cell, col("10%"), styles.center]}>{idx + 1}</Text>
                   <Text style={[styles.cell, col("45%")]}>{cat.category}</Text>
                   <Text style={[styles.cell, col("20%"), styles.right]}>{cat.productCount} SKU ({cat.unitCount} unit)</Text>
@@ -702,7 +801,7 @@ export function ProfitLossReportDocument({
                   </Text>
                 </View>
               ))}
-              <View style={styles.tableRowHighlight}>
+              <View style={styles.tableRowHighlight} wrap={false}>
                 <Text style={[styles.cell, styles.boldCell, col("75%")]}>Total Nilai Beli Stok Barang (HPP)</Text>
                 <Text style={[styles.cell, styles.lastCell, styles.right, styles.boldCell, col("25%")]}>
                   {formatCurrency(stockCategories.reduce((sum, c) => sum + c.categoryValue, 0))}
@@ -712,43 +811,43 @@ export function ProfitLossReportDocument({
           </View>
         ) : null}
 
-        {/* 5. RINCIAN HUTANG TOKO, KONSINYASI & MODAL INVESTASI */}
-        {supplierDebts.length > 0 ? (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>5. Rincian Hutang Toko &amp; Titipan Konsinyasi</Text>
+        {/* 5. RINGKASAN KEMITRAAN, TITIPAN & INVESTOR (Dirangkum per kategori agar nama tidak ditulis semua) */}
+        {partnerSummaryRows.length > 0 ? (
+          <View style={styles.section} wrap={false}>
+            <Text style={styles.sectionTitle}>5. Ringkasan Kemitraan, Titipan Konsinyasi &amp; Modal Investor</Text>
             <View style={styles.table}>
               <View style={styles.tableHeader}>
                 <Text style={[styles.cell, styles.headCell, col("10%"), styles.center]}>No</Text>
-                <Text style={[styles.cell, styles.headCell, col("50%")]}>Nama Mitra / Supplier</Text>
-                <Text style={[styles.cell, styles.headCell, col("20%")]}>Jenis Kemitraan</Text>
-                <Text style={[styles.cell, styles.headCell, styles.lastCell, styles.right, col("20%")]}>Kewajiban Hutang</Text>
+                <Text style={[styles.cell, styles.headCell, col("45%")]}>Kategori Kemitraan</Text>
+                <Text style={[styles.cell, styles.headCell, col("20%"), styles.right]}>Jumlah Mitra</Text>
+                <Text style={[styles.cell, styles.headCell, styles.lastCell, styles.right, col("25%")]}>Kewajiban Belum Setor</Text>
               </View>
-              {supplierDebts.map((s, idx) => {
-                const partnerLabel =
-                  s.partnerType === "titipan_bagihasil"
-                    ? "Titipan Bagi Hasil"
-                    : s.partnerType === "sales_harian"
-                    ? "Sales Harian"
-                    : "Investor Uang";
-
-                return (
-                  <View key={idx} style={idx % 2 === 0 ? styles.tableRow : styles.tableRowAlt}>
-                    <Text style={[styles.cell, col("10%"), styles.center]}>{idx + 1}</Text>
-                    <Text style={[styles.cell, col("50%")]}>{s.name}</Text>
-                    <Text style={[styles.cell, col("20%")]}>{partnerLabel}</Text>
-                    <Text style={[styles.cell, styles.lastCell, styles.right, styles.boldCell, col("20%")]}>
-                      {formatCurrency(s.liabilityAmount)}
-                    </Text>
-                  </View>
-                );
-              })}
+              {partnerSummaryRows.map((row, idx) => (
+                <View key={row.label} style={idx % 2 === 0 ? styles.tableRow : styles.tableRowAlt} wrap={false}>
+                  <Text style={[styles.cell, col("10%"), styles.center]}>{idx + 1}</Text>
+                  <Text style={[styles.cell, col("45%")]}>{row.label}</Text>
+                  <Text style={[styles.cell, col("20%"), styles.right]}>{row.count} mitra aktif</Text>
+                  <Text style={[styles.cell, styles.lastCell, styles.right, styles.boldCell, col("25%")]}>
+                    {formatCurrency(row.totalLiability)}
+                  </Text>
+                </View>
+              ))}
+              <View style={styles.tableRowHighlight} wrap={false}>
+                <Text style={[styles.cell, styles.boldCell, col("55%")]}>Total Keseluruhan Mitra Aktif</Text>
+                <Text style={[styles.cell, styles.boldCell, styles.right, col("20%")]}>
+                  {partnerSummaryRows.reduce((sum, r) => sum + r.count, 0)} mitra
+                </Text>
+                <Text style={[styles.cell, styles.lastCell, styles.right, styles.boldCell, col("25%")]}>
+                  {formatCurrency(partnerSummaryRows.reduce((sum, r) => sum + r.totalLiability, 0))}
+                </Text>
+              </View>
             </View>
           </View>
         ) : null}
 
         {/* 6. METRIK ARUS TRANSAKSI PENJUALAN */}
         {data.salesChannels && data.salesChannels.length > 0 ? (
-          <View style={styles.section}>
+          <View style={styles.section} wrap={false}>
             <Text style={styles.sectionTitle}>6. Distribusi Metode Pembayaran Penjualan</Text>
             <View style={styles.table}>
               <View style={styles.tableHeader}>
@@ -757,7 +856,7 @@ export function ProfitLossReportDocument({
                 <Text style={[styles.cell, styles.headCell, styles.lastCell, styles.right, col("30%")]}>Total Nominal</Text>
               </View>
               {data.salesChannels.map((item, idx) => (
-                <View key={idx} style={idx % 2 === 0 ? styles.tableRow : styles.tableRowAlt}>
+                <View key={idx} style={idx % 2 === 0 ? styles.tableRow : styles.tableRowAlt} wrap={false}>
                   <Text style={[styles.cell, col("45%")]}>{item.method}</Text>
                   <Text style={[styles.cell, styles.right, col("25%")]}>{item.count} transaksi</Text>
                   <Text style={[styles.cell, styles.lastCell, styles.right, styles.boldCell, col("30%")]}>{formatCurrency(item.total)}</Text>
@@ -767,65 +866,98 @@ export function ProfitLossReportDocument({
           </View>
         ) : null}
 
-        {/* 7. DETAIL BEBAN PENGELUARAN & ARUS KAS KELUAR */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>7. Rincian Detail Pengeluaran &amp; Arus Kas Keluar</Text>
-          <View style={styles.table}>
-            <View style={styles.tableHeader}>
-              <Text style={[styles.cell, styles.headCell, col("8%"), styles.center]}>No</Text>
-              <Text style={[styles.cell, styles.headCell, col("16%")]}>Tanggal</Text>
-              <Text style={[styles.cell, styles.headCell, col("38%")]}>Keterangan / Keperluan</Text>
-              <Text style={[styles.cell, styles.headCell, col("22%")]}>Klasifikasi</Text>
-              <Text style={[styles.cell, styles.headCell, styles.lastCell, styles.right, col("16%")]}>Nominal</Text>
-            </View>
-            {data.expenseItems && data.expenseItems.length > 0 ? (
-              data.expenseItems.map((item, idx) => (
-                <View key={item.id || idx} style={idx % 2 === 0 ? styles.tableRow : styles.tableRowAlt}>
-                  <Text style={[styles.cell, col("8%"), styles.center]}>{idx + 1}</Text>
-                  <Text style={[styles.cell, col("16%")]}>{formatDate(item.createdAt)}</Text>
-                  <Text style={[styles.cell, col("38%")]}>{item.title}</Text>
-                  <Text style={[styles.cell, col("22%")]}>{formatExpenseTypeLabel(item.expenseType || item.category)}</Text>
-                  <Text style={[styles.cell, styles.lastCell, styles.right, styles.boldCell, col("16%")]}>
-                    {formatCurrency(item.amount)}
-                  </Text>
-                </View>
-              ))
-            ) : data.expenseCategories.length > 0 ? (
-              data.expenseCategories.map((item, idx) => (
-                <View key={item.category} style={idx % 2 === 0 ? styles.tableRow : styles.tableRowAlt}>
-                  <Text style={[styles.cell, col("8%"), styles.center]}>{idx + 1}</Text>
-                  <Text style={[styles.cell, col("16%")]}>-</Text>
-                  <Text style={[styles.cell, col("38%")]}>{item.category}</Text>
-                  <Text style={[styles.cell, col("22%")]}>{formatExpenseTypeLabel(item.expenseType || item.category)}</Text>
-                  <Text style={[styles.cell, styles.lastCell, styles.right, styles.boldCell, col("16%")]}>
-                    {formatCurrency(item.amount)}
-                  </Text>
-                </View>
-              ))
-            ) : (
-              <EmptyRow text="Tidak ada catatan pengeluaran pada periode ini." />
-            )}
-            <View style={styles.tableRowHighlight}>
-              <Text style={[styles.cell, styles.boldCell, col("84%")]}>Total Beban Operasional (Pengurang Laba Usaha)</Text>
-              <Text style={[styles.cell, styles.lastCell, styles.right, styles.boldCell, col("16%")]}>
-                {formatCurrency(financial.expenseTotal)}
-              </Text>
-            </View>
-            {(opBreakdown.kulakanTotal ?? 0) > 0 || (opBreakdown.titipanTotal ?? 0) > 0 ? (
-              <View style={styles.tableRow}>
-                <Text style={[styles.cell, col("84%"), { color: "#475569" }]}>
-                  Info Non-Beban: Kulakan Stok ({formatCurrency(opBreakdown.kulakanTotal ?? 0)}) + Setor Barang Titipan ({formatCurrency(opBreakdown.titipanTotal ?? 0)})
+        {/* 7. DETAIL BEBAN PENGELUARAN & ARUS KAS KELUAR (Chunked agar judul & header tabel selalu utuh di tiap halaman) */}
+        {expenseItemChunks.length > 0 ? (
+          expenseItemChunks.map((chunk, chunkIdx) => {
+            const offset = chunkIdx === 0 ? 0 : 16 + (chunkIdx - 1) * 24;
+            const isLastChunk = chunkIdx === expenseItemChunks.length - 1;
+            return (
+              <View key={`exp-chunk-${chunkIdx}`} style={styles.section} wrap={false}>
+                <Text style={styles.sectionTitle}>
+                  7. Rincian Detail Pengeluaran &amp; Arus Kas Keluar
+                  {chunkIdx > 0 ? ` — Lanjutan (${chunkIdx + 1}/${expenseItemChunks.length})` : ""}
                 </Text>
-                <Text style={[styles.cell, styles.lastCell, styles.right, styles.boldCell, col("16%"), { color: "#475569" }]}>
-                  {formatCurrency((opBreakdown.kulakanTotal ?? 0) + (opBreakdown.titipanTotal ?? 0))}
+                <View style={styles.table}>
+                  <View style={styles.tableHeader}>
+                    <Text style={[styles.cell, styles.headCell, col("8%"), styles.center]}>No</Text>
+                    <Text style={[styles.cell, styles.headCell, col("16%")]}>Tanggal</Text>
+                    <Text style={[styles.cell, styles.headCell, col("38%")]}>Keterangan / Keperluan</Text>
+                    <Text style={[styles.cell, styles.headCell, col("22%")]}>Klasifikasi</Text>
+                    <Text style={[styles.cell, styles.headCell, styles.lastCell, styles.right, col("16%")]}>Nominal</Text>
+                  </View>
+                  {chunk.map((item, idx) => (
+                    <View key={item.id || offset + idx} style={(offset + idx) % 2 === 0 ? styles.tableRow : styles.tableRowAlt} wrap={false}>
+                      <Text style={[styles.cell, col("8%"), styles.center]}>{offset + idx + 1}</Text>
+                      <Text style={[styles.cell, col("16%")]}>{formatDate(item.createdAt)}</Text>
+                      <Text style={[styles.cell, col("38%")]}>{item.title}</Text>
+                      <Text style={[styles.cell, col("22%")]}>{formatExpenseTypeLabel(item.expenseType || item.category)}</Text>
+                      <Text style={[styles.cell, styles.lastCell, styles.right, styles.boldCell, col("16%")]}>
+                        {formatCurrency(item.amount)}
+                      </Text>
+                    </View>
+                  ))}
+                  {isLastChunk ? (
+                    <>
+                      <View style={styles.tableRowHighlight} wrap={false}>
+                        <Text style={[styles.cell, styles.boldCell, col("84%")]}>Total Beban Operasional (Pengurang Laba Usaha)</Text>
+                        <Text style={[styles.cell, styles.lastCell, styles.right, styles.boldCell, col("16%")]}>
+                          {formatCurrency(financial.expenseTotal)}
+                        </Text>
+                      </View>
+                      {(opBreakdown.kulakanTotal ?? 0) > 0 || (opBreakdown.titipanTotal ?? 0) > 0 ? (
+                        <View style={styles.tableRow} wrap={false}>
+                          <Text style={[styles.cell, col("84%"), { color: "#475569" }]}>
+                            Info Non-Beban: Kulakan Stok ({formatCurrency(opBreakdown.kulakanTotal ?? 0)}) + Setor Barang Titipan ({formatCurrency(opBreakdown.titipanTotal ?? 0)})
+                          </Text>
+                          <Text style={[styles.cell, styles.lastCell, styles.right, styles.boldCell, col("16%"), { color: "#475569" }]}>
+                            {formatCurrency((opBreakdown.kulakanTotal ?? 0) + (opBreakdown.titipanTotal ?? 0))}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </>
+                  ) : null}
+                </View>
+              </View>
+            );
+          })
+        ) : (
+          <View style={styles.section} wrap={false}>
+            <Text style={styles.sectionTitle}>7. Rincian Detail Pengeluaran &amp; Arus Kas Keluar</Text>
+            <View style={styles.table}>
+              <View style={styles.tableHeader}>
+                <Text style={[styles.cell, styles.headCell, col("8%"), styles.center]}>No</Text>
+                <Text style={[styles.cell, styles.headCell, col("16%")]}>Tanggal</Text>
+                <Text style={[styles.cell, styles.headCell, col("38%")]}>Keterangan / Keperluan</Text>
+                <Text style={[styles.cell, styles.headCell, col("22%")]}>Klasifikasi</Text>
+                <Text style={[styles.cell, styles.headCell, styles.lastCell, styles.right, col("16%")]}>Nominal</Text>
+              </View>
+              {data.expenseCategories.length > 0 ? (
+                data.expenseCategories.map((item, idx) => (
+                  <View key={item.category} style={idx % 2 === 0 ? styles.tableRow : styles.tableRowAlt} wrap={false}>
+                    <Text style={[styles.cell, col("8%"), styles.center]}>{idx + 1}</Text>
+                    <Text style={[styles.cell, col("16%")]}>-</Text>
+                    <Text style={[styles.cell, col("38%")]}>{item.category}</Text>
+                    <Text style={[styles.cell, col("22%")]}>{formatExpenseTypeLabel(item.expenseType || item.category)}</Text>
+                    <Text style={[styles.cell, styles.lastCell, styles.right, styles.boldCell, col("16%")]}>
+                      {formatCurrency(item.amount)}
+                    </Text>
+                  </View>
+                ))
+              ) : (
+                <EmptyRow text="Tidak ada catatan pengeluaran pada periode ini." />
+              )}
+              <View style={styles.tableRowHighlight} wrap={false}>
+                <Text style={[styles.cell, styles.boldCell, col("84%")]}>Total Beban Operasional (Pengurang Laba Usaha)</Text>
+                <Text style={[styles.cell, styles.lastCell, styles.right, styles.boldCell, col("16%")]}>
+                  {formatCurrency(financial.expenseTotal)}
                 </Text>
               </View>
-            ) : null}
+            </View>
           </View>
-        </View>
+        )}
 
         {/* 8. KINERJA PRODUK TERLARIS */}
-        <View style={styles.section}>
+        <View style={styles.section} wrap={false}>
           <Text style={styles.sectionTitle}>8. Kinerja Produk Terlaris (Top Selling)</Text>
           <View style={styles.table}>
             <View style={styles.tableHeader}>
@@ -835,7 +967,7 @@ export function ProfitLossReportDocument({
             </View>
             {data.topProducts.length > 0 ? (
               data.topProducts.map((product, idx) => (
-                <View key={product.productId} style={idx % 2 === 0 ? styles.tableRow : styles.tableRowAlt}>
+                <View key={product.productId} style={idx % 2 === 0 ? styles.tableRow : styles.tableRowAlt} wrap={false}>
                   <Text style={[styles.cell, col("50%")]}>{product.name}</Text>
                   <Text style={[styles.cell, styles.right, col("20%")]}>{product.sold}</Text>
                   <Text style={[styles.cell, styles.lastCell, styles.right, styles.boldCell, col("30%")]}>
@@ -849,40 +981,47 @@ export function ProfitLossReportDocument({
           </View>
         </View>
 
-        {/* 9. PEMBAGIAN HASIL INVESTOR */}
+        {/* 9. RINGKASAN PEMBAGIAN HASIL INVESTOR (Dirangkum agar nama-nama investor tidak ditulis semua) */}
         {data.payouts && data.payouts.length > 0 ? (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>9. Pembagian Hasil Pemodal / Investor</Text>
+          <View style={styles.section} wrap={false}>
+            <Text style={styles.sectionTitle}>9. Ringkasan Pembagian Hasil Pemodal / Investor</Text>
             <View style={styles.table}>
               <View style={styles.tableHeader}>
-                <Text style={[styles.cell, styles.headCell, col("35%")]}>Nama Pemodal</Text>
-                <Text style={[styles.cell, styles.headCell, col("35%")]}>Skema / Keterangan</Text>
-                <Text style={[styles.cell, styles.headCell, styles.lastCell, styles.right, col("30%")]}>Bagi Hasil</Text>
+                <Text style={[styles.cell, styles.headCell, col("45%")]}>Ringkasan Distribusi</Text>
+                <Text style={[styles.cell, styles.headCell, styles.right, col("25%")]}>Jumlah Penerima</Text>
+                <Text style={[styles.cell, styles.headCell, styles.lastCell, styles.right, col("30%")]}>Total Bagi Hasil</Text>
               </View>
-              {data.payouts.map((payout, index) => (
-                <View key={index} style={index % 2 === 0 ? styles.tableRow : styles.tableRowAlt}>
-                  <Text style={[styles.cell, col("35%")]}>{payout.investorName}</Text>
-                  <Text style={[styles.cell, col("35%")]}>{payout.note}</Text>
-                  <Text style={[styles.cell, styles.lastCell, styles.right, styles.boldCell, col("30%")]}>
-                    {formatCurrency(payout.amount)}
-                  </Text>
-                </View>
-              ))}
+              <View style={styles.tableRowHighlight} wrap={false}>
+                <Text style={[styles.cell, styles.boldCell, col("45%")]}>
+                  Total Alokasi / Pembagian Hasil Pemodal &amp; Mitra
+                </Text>
+                <Text style={[styles.cell, styles.right, col("25%")]}>
+                  {data.payouts.length} pemodal / mitra
+                </Text>
+                <Text style={[styles.cell, styles.lastCell, styles.right, styles.boldCell, col("30%")]}>
+                  {formatCurrency(totalPayoutAmount)}
+                </Text>
+              </View>
+              <View style={styles.tableRow} wrap={false}>
+                <Text style={[styles.cell, styles.lastCell, col("100%"), { color: "#64748b", fontStyle: "italic" }]}>
+                  * Rincian individual per nama pemodal dan penitip bersifat internal dan dapat dilihat langsung pada menu Investor &amp; Bagi Hasil di aplikasi TokoMu.
+                </Text>
+              </View>
             </View>
           </View>
         ) : null}
 
         {/* 10. CATATAN PENGELOLA */}
-        <View style={styles.section}>
+        <View style={styles.section} wrap={false}>
           <Text style={styles.sectionTitle}>10. Catatan &amp; Analisis Pengelola Toko</Text>
           {data.ownerNotes.length > 0 ? (
             data.ownerNotes.map((note, index) => (
-              <View key={`${note}-${index}`} style={styles.noteBox}>
+              <View key={`${note}-${index}`} style={styles.noteBox} wrap={false}>
                 <Text>• {note}</Text>
               </View>
             ))
           ) : (
-            <View style={styles.noteBox}>
+            <View style={styles.noteBox} wrap={false}>
               <Text>Tidak ada catatan tambahan untuk periode ini.</Text>
             </View>
           )}
@@ -890,7 +1029,7 @@ export function ProfitLossReportDocument({
 
         {/* 11. EVALUASI MANDIRI & REKOMENDASI STRATEGI PROFIT TOKO */}
         {data.recommendations && data.recommendations.length > 0 ? (
-          <View style={styles.section}>
+          <View style={styles.section} wrap={false}>
             <Text style={styles.sectionTitle}>11. Rekomendasi Evaluasi Produk &amp; Peningkatan Omzet Toko</Text>
             <View style={styles.table}>
               <View style={styles.tableHeader}>
@@ -904,7 +1043,7 @@ export function ProfitLossReportDocument({
                 const priorityColor =
                   rec.priority === "tinggi" ? "#b91c1c" : rec.priority === "sedang" ? "#b45309" : "#047857";
                 return (
-                  <View key={`${rec.category}-${index}`} style={index % 2 === 0 ? styles.tableRow : styles.tableRowAlt}>
+                  <View key={`${rec.category}-${index}`} style={index % 2 === 0 ? styles.tableRow : styles.tableRowAlt} wrap={false}>
                     <Text style={[styles.cell, col("8%"), styles.center]}>{index + 1}</Text>
                     <Text style={[styles.cell, col("14%"), styles.center, styles.boldCell, { color: priorityColor }]}>
                       {priorityLabel}
@@ -936,8 +1075,8 @@ export function ProfitLossReportDocument({
 
         {/* FOOTER */}
         <View style={styles.footer} fixed>
-          <Text>{data.identity.storeName} • Dokumen Laporan Resmi</Text>
-          <Text>Halaman dicetak otomatis dari sistem TokoMu</Text>
+          <Text>{data.identity.storeName} • Dokumen Laporan Resmi TokoMu</Text>
+          <Text render={({ pageNumber, totalPages }) => `Halaman ${pageNumber} dari ${totalPages}`} />
         </View>
       </Page>
     </Document>

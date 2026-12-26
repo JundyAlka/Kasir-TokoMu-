@@ -1918,9 +1918,7 @@ export function KasirView() {
                 "rounded-[18px] border border-border/75 bg-background/30 p-2 shadow-inner dark:bg-black/15 flex-1 min-h-[120px] flex flex-col overflow-y-auto custom-scrollbar",
                 cartLines.length === 0
                   ? "justify-center items-center text-center border-dashed"
-                  : cartLines.length > 4
-                    ? "justify-start"
-                    : "max-h-[284px] justify-start"
+                  : "justify-start"
               )}
             >
               {cartLines.length > 0 ? (
